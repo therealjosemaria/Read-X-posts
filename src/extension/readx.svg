@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="ReadX">
+  <rect width="128" height="128" fill="#000"/>
+  <path fill="#fff" d="M16 12H48L64 36 80 12H112V48L88 64 112 80V116H80L64 92 48 116H16V80L40 64 16 48Z"/>
+  <path stroke="#000" stroke-width="8" stroke-linecap="butt" d="M32 20v24 M48 36v24 M64 52v24 M80 36v24 M96 20v24 M32 84v24 M48 68v24 M80 68v24 M96 84v24"/>
+</svg>

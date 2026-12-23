@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+models/*.onnx
+models/*.bin
+models/tokenizer.json
+*.zip
+*.log
+*.tmp
+.env
+.env.*
+.DS_Store
+__pycache__/

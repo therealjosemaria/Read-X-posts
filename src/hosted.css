@@ -1,0 +1,2 @@
+body{width:100%;min-height:100svh;display:grid;place-items:center}
+main{box-sizing:border-box;width:min(100vw,460px);margin-bottom:8vh}

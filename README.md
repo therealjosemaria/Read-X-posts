@@ -1,0 +1,43 @@
+# ReadX
+
+Listen to a public X post in Chrome. Paste the link, press **Play**, then close the popup and keep listening. The extension generates speech on your device with Kokoro-82M and its American English Michael voice. No account or subscription is required.
+
+<p>
+  <img src="docs/popup.png" width="49%" alt="Light theme with a public post link ready to play">
+  <img src="docs/playback.png" width="49%" alt="Dark theme with playback in progress at 1.5 times normal speed">
+</p>
+
+**Source preview · 0.14.1** — [Build the extension](#build-from-source) to try it in Chrome. The build bundles the model and voice. A prebuilt download and Chrome Web Store listing are pending review of the [third-party distribution requirements](THIRD_PARTY_NOTICES.md).
+
+On first use, choose **Paste manually** or **Enable auto-fill**. With auto-fill, ReadX checks your clipboard once when you open the idle popup. You can change this under **? → Clipboard & privacy**. Starting a post sends its numeric identifier to FxTwitter to retrieve the available text. Speech is generated on your device. Read the [privacy policy](PRIVACY.md) for details.
+
+## Listen
+
+- **Paste & Play** starts a copied link. **Play** uses the link already in the field.
+- The progress bar shows preparation, then lets you seek anywhere in the audio. Pin ReadX to see an estimated countdown in the toolbar.
+- Use **Space** to play or pause. **Shift + >** speeds up and **Shift + <** slows down, one step at a time from 1× through 1.25× and 1.5× to 2×.
+- Enable **Subtitles** to follow along. On supported pages, captions float when you close the popup. Click the floating text to hide it.
+- Use the switch to start automatically after preparation or wait for Play. Choose a theme under **?**.
+
+The text comes from an independent service. Some deleted, private or truncated posts and articles are unavailable. ReadX reads the text returned for one post, without following replies or unrolling a thread. English works best. Preparation time depends on post length and hardware. ReadX checks supported graphics hardware and falls back to the processor when necessary.
+
+## Build from source
+
+Use Chrome 116 or later, Node.js 22 or later with npm, and Python 3. Run the commands from the repository root in order.
+
+| Command | What it does |
+| --- | --- |
+| `npm ci --ignore-scripts --no-audit --no-fund` | The Node package manager (npm) performs a clean install (ci) from the lockfile, replacing installed dependencies. The flags skip package install scripts, the audit request and funding messages. |
+| `npm run models` | npm runs the named models task. It downloads missing voice assets from a pinned Hugging Face revision and verifies all three SHA-256 checksums. This is a developer step only. |
+| `npm test` | npm runs the local extension tests with synthetic inputs. Run the models task first. |
+| `npm run package:extension` | npm runs the packaging task. It verifies the models, builds the extension and checks both archives. |
+
+In Chrome, open `chrome://extensions`, switch on **Developer mode**, select **Load unpacked** and choose the generated `dist/ReadX` directory containing `manifest.json`. For an existing unpacked install, rebuild and click **Reload** on its card.
+
+The manual installation archive is `dist/ReadX-Chrome.zip`. The Chrome Web Store archive is `dist/ReadX-Store.zip`. Each includes the model, voice and runtime. GitHub's automatic source archive needs the build steps above. Review [third-party distribution requirements](THIRD_PARTY_NOTICES.md) before sharing any binary build.
+
+## Contribute
+
+[Report an issue](https://github.com/therealjosemaria/ReadX/issues) or see [CONTRIBUTING.md](CONTRIBUTING.md) for the project layout and testing checklist. Original ReadX code is licensed under [MIT](LICENSE). Third-party software and model files have [separate licenses](THIRD_PARTY_NOTICES.md).
+
+ReadX is an independent project. It is unaffiliated with X, Google or FxTwitter.

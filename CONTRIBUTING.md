@@ -1,0 +1,19 @@
+# Contributing to ReadX
+
+Open an issue describing the behavior you want to change, or fork the repository and send a focused pull request. Contributions to original ReadX files use the project's MIT license. For third-party material, identify the source, license and any modifications.
+
+## Where to work
+
+- `src/extension/` contains the popup, local speech worker, player, toolbar badge and subtitles.
+- `src/post-link.js` validates public links and restricts the requests used to retrieve a post.
+- `src/reader-core.js` splits long text into passages.
+- `scripts/` verifies the voice assets, generates the local inference graphs and packages Chrome builds.
+- `tests/` contains offline fixtures and regression tests.
+
+## Before opening a pull request
+
+1. Follow the [build instructions](README.md#build-from-source), run the tests and build both archives.
+2. Use synthetic fixtures. Keep account details, private links, clipboard data, credentials and screenshots of unrelated tabs out of reports and commits.
+3. Keep speech local and request a post only after a playback action. Explain any permission, network, storage or dependency changes and update the privacy policy where relevant.
+4. Check first use, manual paste, auto-fill, playback with the popup closed, speed limits, seeking, stop, captions and theme. Note the browser and operating system used and distinguish an audible listening test from a simulation.
+5. Submit source changes and tests. Exclude local settings, downloaded assets, installed dependencies and build output.

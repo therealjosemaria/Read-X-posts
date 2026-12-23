@@ -1,0 +1,263 @@
+'use strict';
+// Shared by the extension's offscreen document and the private hosted reader.
+const readxPlayer=(()=>{
+  const sampleRate=24000;
+  const rates=[1,1.25,1.5,2];
+  let autoplay=true,trackDuration=0;
+  let mode='idle',id='',rate=1,error='',request,worker,media;
+  let total=0,completed=0,due=0,backend='',gpuFailed=false,watchdog;
+  const msPerToken={wasm:0,webgpu:0};
+
+  let subtitles=false, cues=[], overlay, lastCaption;
+  const popups=new Set();
+
+  // Anchor every passage to its actual sample offset. Within a long passage,
+  // distribute short phrases over its duration using their character counts.
+  function addPassage(text,start,end) {
+    const phrases=[];
+    for (const word of text.split(/\s+/)) {
+      const last=phrases.at(-1);
+      if (!last || last.length+word.length+1>64 || (last.length>28 && /[,;:—]$/.test(last))) {
+        phrases.push(word);
+      } else phrases[phrases.length-1]+=' '+word;
+    }
+    const size=phrases.reduce((sum,phrase)=>sum+phrase.length,0);
+    let offset=0;
+    for (const phrase of phrases) {
+      cues.push({time:(start+(end-start)*offset/size)/sampleRate,text:phrase});
+      offset+=phrase.length;
+    }
+  }
+  function caption() {
+    if (!subtitles || !media || !['playing','paused'].includes(mode)) return '';
+    let low=0,high=cues.length;
+    while(low<high) {
+      const mid=(low+high)>>>1;
+      if (cues[mid].time<=media.currentTime) low=mid+1;
+      else high=mid;
+    }
+    return cues[low-1]?.text || '';
+  }
+  function updateOverlay() {
+    if (!overlay) return;
+    const text=popups.size ? '' : caption();
+    if (text===lastCaption) return;
+    lastCaption=text;
+    try { overlay.postMessage(text); } catch { overlay=null; }
+  }
+  function closeOverlay() {
+    overlay?.disconnect();
+    overlay=null;
+    lastCaption=undefined;
+  }
+  if (location.protocol==='chrome-extension:') {
+    chrome.runtime.onConnect.addListener(port=>{
+      if (port.sender.id!==chrome.runtime.id || !subtitles) return port.disconnect();
+      if (port.name==='readx-popup') {
+        closeOverlay();
+        popups.add(port);
+        port.onDisconnect.addListener(()=>{popups.delete(port);updateOverlay();});
+      } else if (port.name==='readx-caption') {
+        closeOverlay();
+        overlay=port;
+        port.onMessage.addListener(action=>{
+          if (overlay===port && action==='dismiss') {
+            subtitles=false;
+            closeOverlay();
+          }
+        });
+        port.onDisconnect.addListener(()=>{if (overlay===port) overlay=null;});
+      }
+      updateOverlay();
+    });
+  }
+
+  // One contiguous, seekable 16-bit mono WAV. Keep the individual chunks
+  // as Blob parts to avoid a second full-size array for long articles.
+  function wav(chunks) {
+    const bytes=chunks.reduce((n,chunk)=>n+chunk.byteLength,0);
+    if (!bytes || bytes>0xffffffff-36) throw Error('Invalid audio size');
+    const header=new DataView(new ArrayBuffer(44));
+    header.setUint32(0,0x52494646); // RIFF
+    header.setUint32(4,36+bytes,true);
+    header.setUint32(8,0x57415645); // WAVE
+    header.setUint32(12,0x666d7420); // fmt
+    header.setUint32(16,16,true);
+    header.setUint16(20,1,true);
+    header.setUint16(22,1,true);
+    header.setUint32(24,sampleRate,true);
+    header.setUint32(28,sampleRate*2,true);
+    header.setUint16(32,2,true);
+    header.setUint16(34,16,true);
+    header.setUint32(36,0x64617461); // data
+    header.setUint32(40,bytes,true);
+    return new Blob([header,...chunks],{type:'audio/wav'});
+  }
+  function clear() {
+    request?.abort();
+    clearTimeout(watchdog);
+    worker?.terminate();
+    if (media) {
+      media.onended=media.onerror=media.ontimeupdate=media.onseeked=null;
+      media.pause();
+      URL.revokeObjectURL(media.src);
+    }
+    request=worker=media=null;
+    total=completed=due=trackDuration=0;
+    backend='';
+    mode='idle';
+    cues=[];
+    updateOverlay();
+    id=error='';
+  }
+  function fail(message) {
+    clear();
+    mode='error';
+    error=message;
+  }
+  function resume() {
+    const audio=media;
+    if (mode==='done') audio.currentTime=0;
+    mode='playing';
+    error='';
+    audio.playbackRate=rate;
+    audio.play().catch(()=>{
+      if (media===audio && mode==='playing' && audio.paused) {
+        mode='paused';
+        error='Audio ready. Press Resume to listen.';
+      }
+    });
+  }
+  function prepare(passages) {
+    const chunks=[];
+    let samples=0,passageStart=0;
+    function run() {
+      const job=worker=new Worker('synthesis.js',{type:'module'});
+      const resumeAt=completed;
+      let started,tryingGPU=false;
+      function failed() {
+        if (worker!==job) return;
+        if (!tryingGPU || gpuFailed) return fail('Could not prepare audio. Please retry.');
+        // Start a clean CPU runtime, keeping audio, captions and the original post.
+        clearTimeout(watchdog);
+        job.terminate();
+        gpuFailed=true;
+        backend='';
+        due=0;
+        run();
+      }
+      job.onerror=failed;
+      job.onmessage=({data})=>{
+        if (worker!==job) return;
+        if (data.error) return failed();
+        if (data.startingGPU) {
+          tryingGPU=true;
+          backend='checking';
+        }
+        if (tryingGPU) {
+          // Limit a stalled GPU operation, never the total length of an article.
+          clearTimeout(watchdog);
+          watchdog=setTimeout(failed,45000);
+        }
+        if (data.startingGPU) return;
+        const now=performance.now();
+        if (data.total) {
+          total=data.total;
+          backend=data.backend;
+          started=now;
+          due=msPerToken[backend] ? now+(total-resumeAt)*msPerToken[backend] : 0;
+          return;
+        }
+        msPerToken[backend]=(now-started)/(data.completed-resumeAt);
+        due=now+(total-data.completed)*msPerToken[backend];
+        append(data);
+      };
+      job.postMessage({passages,cpuOnly:gpuFailed,resumeAt});
+    }
+    function append(data) {
+      completed=data.completed;
+      chunks.push(data.pcm);
+      samples+=data.pcm.length;
+      if (Number.isInteger(data.passageEnd)) {
+        addPassage(passages[data.passageEnd],passageStart,samples);
+        passageStart=samples;
+      }
+      if (completed<total) return;
+      try {
+        const blob=wav(chunks);
+        chunks.length=0;
+        clearTimeout(watchdog);
+        worker.terminate();
+        worker=null;
+        const audio=media=new Audio();
+        trackDuration=samples/sampleRate;
+        audio.preload='auto';
+        audio.preservesPitch=true;
+        audio.defaultPlaybackRate=rate;
+        audio.ontimeupdate=audio.onseeked=updateOverlay;
+        audio.onended=()=>{if (media===audio) {mode='done';updateOverlay();}};
+        audio.onerror=()=>{if (media===audio) fail('Chrome could not play the prepared audio.');};
+        audio.src=URL.createObjectURL(blob);
+        if (autoplay) resume();
+        else mode='ready';
+        updateOverlay();
+      } catch {
+        fail('Could not assemble the audio. Please retry.');
+      }
+    }
+    run();
+  }
+  async function start(number) {
+    clear();
+    id=number;
+    mode='loading';
+    const lookup=request=new AbortController();
+    try {
+      const post=await PostLink.load('https://x.com/i/status/'+number,lookup.signal);
+      if (request!==lookup) return;
+      mode='buffering';
+      prepare(StillRead.chunks(post.text,'en').map(line=>line.trim()).filter(Boolean));
+    } catch (e) {
+      if (request===lookup) fail(e.code ? e.message : 'Could not prepare this post.');
+    } finally {
+      if (request===lookup) request=null;
+    }
+  }
+  function dispatch({type,value,speed,autoplay:automatic}) {
+    if (rates.includes(speed)) {
+      rate=speed;
+      if (media) media.playbackRate=rate;
+    }
+    if (type==='subtitles') {
+      subtitles=value===true;
+      if (!subtitles) closeOverlay();
+    }
+    if (type==='stop') clear();
+    if (type==='play' && PostLink.id('https://x.com/i/status/'+value)===value) {
+      autoplay=automatic!==false;
+      start(value);
+    }
+    if (type==='autoplay' && (mode==='loading' || mode==='buffering')) autoplay=value===true;
+    const duration=media?.duration || trackDuration;
+    if (media) {
+      if (type==='pause') {media.pause();mode='paused';}
+      if (type==='resume') resume();
+      if (type==='seek' && Number.isFinite(value) && duration>0) {
+        const fraction=Math.max(0,Math.min(1,value));
+        media.currentTime=duration*fraction;
+        if (fraction===1) {media.pause();mode='done';}
+        else if (mode==='done') mode='paused';
+      }
+    }
+    updateOverlay();
+    return {mode,id,rate,error,duration,backend,autoplay,subtitles,caption:caption(),position:media?.currentTime || 0,
+      prepared:total ? Math.floor(100*completed/total) : 0,
+      remaining:due ? Math.max(0,Math.ceil((due-performance.now())/1000)) : null};
+  }
+  return dispatch;
+})();
+if (location.protocol==='chrome-extension:') {
+  chrome.runtime.onMessage.addListener((message,sender,reply)=>{
+    if (message.target==='player' && sender.id===chrome.runtime.id) reply(readxPlayer(message.command));
+  });
+}

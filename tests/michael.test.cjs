@@ -1,0 +1,314 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const code=fs.readFileSync(require.resolve('../src/extension/michael.js'),'utf8');
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+
+function setup() {
+  let now=0,timeout;
+  const workers=[],plays=[],requests=[],media=[],blobs=[],revoked=[];
+  class Worker {
+    constructor(){workers.push(this);}
+    postMessage(message){this.message=message;this.parts=message.passages;}
+    terminate(){this.terminated=true;}
+    send(data){this.onmessage({data});}
+    finish(completed,samples=[1,2,3]){
+      this.send({pcm:Int16Array.from(samples),completed});
+    }
+  }
+  class Audio {
+    constructor(){media.push(this);this.paused=true;this.currentTime=0;this.duration=90;}
+    async play(){plays.push(this);this.paused=false;}
+    pause(){this.paused=true;}
+  }
+  const PostLink={
+    id:require('../src/post-link.js').id,
+    async load(link,signal){requests.push({link,signal});return {text:'First line. Second line. Third line.'};}
+  };
+  const dispatch=vm.runInNewContext(code+'\nreadxPlayer;',{
+    Worker,Audio,Blob,URL:{createObjectURL(blob){blobs.push(blob);return 'blob:audio';},
+      revokeObjectURL(url){revoked.push(url);}},
+    performance:{now:()=>now},location:{protocol:'http:'},AbortController,
+    setTimeout:fn=>timeout=fn,clearTimeout:()=>{timeout=null;},
+    PostLink,StillRead:require('../src/reader-core.js')
+  });
+  return {workers,media,plays,requests,blobs,revoked,dispatch,
+    state:()=>dispatch({type:'state'}),advance:ms=>{now+=ms;},
+    timeout:()=>timeout,
+    async start(speed=1,backend='wasm'){
+      dispatch({type:'play',value:'123456789',speed});
+      await tick();
+      const job=workers.at(-1);
+      if (backend==='webgpu') job.send({startingGPU:true});
+      job.send({total:100,backend});
+      return job;
+    }};
+}
+
+test('new posts allow the worker to discover an eligible GPU',async()=>{
+  const r=setup();
+  for (const speed of [1,2]) {
+    const job=await r.start(speed);
+    assert.equal(job.message.cpuOnly,false);
+    assert.equal(job.message.resumeAt,0);
+    job.finish(100);
+    assert.equal(r.state().backend,'wasm');
+    r.dispatch({type:'stop'});
+  }
+});
+
+test('simulated GPU preparation waits for the full track and clears the stall timer',async()=>{
+  const r=setup(),job=await r.start(2,'webgpu');
+  assert.equal(r.state().backend,'webgpu');
+  job.finish(20);
+  assert.equal(r.plays.length,0);
+  assert.ok(r.timeout());
+  job.finish(100);
+  assert.equal(r.timeout(),null);
+  assert.equal(r.plays[0].playbackRate,2);
+});
+
+test('device loss resumes on CPU with the original audio and caption boundaries',async()=>{
+  const r=setup(),gpu=await r.start(2,'webgpu');
+  r.advance(1000);
+  gpu.send({completed:25,passageEnd:0,pcm:new Int16Array(24000).fill(2)});
+  gpu.send({error:true});
+  const cpu=r.workers[1];
+  assert.ok(gpu.terminated);
+  assert.equal(cpu.message.resumeAt,25);
+  assert.equal(cpu.message.cpuOnly,true);
+  assert.equal(r.requests.length,1);
+  assert.equal(r.state().prepared,25);
+  cpu.send({total:100,backend:'wasm'});
+  assert.equal(r.state().remaining,null);
+  assert.equal(r.state().backend,'wasm');
+  gpu.finish(100);
+  gpu.onerror();
+  assert.equal(r.plays.length,0);
+  r.advance(2000);
+  cpu.send({completed:50,passageEnd:1,pcm:new Int16Array(24000).fill(3)});
+  assert.equal(r.state().remaining,4);
+  cpu.send({completed:100,passageEnd:2,pcm:Int16Array.of(4)});
+  assert.equal(r.plays[0].playbackRate,2);
+  const pcm=new Int16Array(await r.blobs[0].arrayBuffer(),44);
+  assert.equal(pcm.length,48001);
+  assert.deepEqual([pcm[0],pcm[24000],pcm[48000]],[2,3,4]);
+  assert.equal(r.dispatch({type:'subtitles',value:true}).caption,'First line.');
+  r.media[0].currentTime=1;
+  assert.equal(r.state().caption,'Second line.');
+  assert.equal((await r.start()).message.cpuOnly,true);
+});
+
+test('a rejected GPU check retries a clean CPU worker before any audio is accepted',async()=>{
+  const r=setup();
+  r.dispatch({type:'play',value:'123456789',autoplay:false});
+  await tick();
+  const trial=r.workers[0];
+  trial.send({startingGPU:true});
+  assert.equal(r.state().backend,'checking');
+  trial.send({error:true});
+  assert.ok(trial.terminated);
+  assert.equal(r.state().backend,'');
+  assert.equal(r.state().remaining,null);
+  const cpu=r.workers[1];
+  assert.equal(cpu.message.cpuOnly,true);
+  assert.equal(cpu.message.resumeAt,0);
+  cpu.send({total:25,backend:'wasm'});
+  cpu.finish(25,[2,3,4]);
+  assert.equal(r.state().mode,'ready');
+  assert.equal(r.requests.length,1);
+  assert.equal(r.plays.length,0);
+  assert.deepEqual([...new Int16Array(await r.blobs[0].arrayBuffer(),44)],[2,3,4]);
+});
+
+test('a stalled GPU setup retries once and CPU errors stay terminal',async()=>{
+  const r=setup();
+  r.dispatch({type:'play',value:'123456789'});
+  await tick();
+  r.workers[0].send({startingGPU:true});
+  r.timeout()();
+  assert.equal(r.workers[1].message.resumeAt,0);
+  assert.equal(r.workers[1].message.cpuOnly,true);
+  r.workers[1].onerror();
+  assert.equal(r.state().mode,'error');
+  assert.equal(r.workers.length,2);
+});
+
+test('cancel during GPU work prevents late retries',async()=>{
+  const r=setup(),gpu=await r.start(1,'webgpu');
+  const late=r.timeout();
+  r.dispatch({type:'stop'});
+  assert.equal(r.timeout(),null);
+  late();
+  gpu.send({error:true});
+  assert.equal(r.workers.length,1);
+  assert.equal(r.state().mode,'idle');
+});
+
+test('no playback before the entire post is ready, even at 2×',async()=>{
+  const r=setup(),job=await r.start(2);
+  assert.equal(job.parts.join(' '),'First line. Second line. Third line.');
+  r.advance(4000);job.finish(25);
+  job.finish(75);
+  assert.equal(r.plays.length,0);
+  job.finish(100);
+  assert.equal(r.plays.length,1);
+  assert.equal(r.plays[0].playbackRate,2);
+  assert.equal(r.plays[0].preservesPitch,true);
+  assert.ok(job.terminated);
+  const data=await r.blobs[0].arrayBuffer();
+  assert.equal(new DataView(data).getUint32(40,true),18);
+  assert.deepEqual([...new Int16Array(data,44)],[1,2,3,1,2,3,1,2,3]);
+});
+test('estimates remaining work only after a measurement and revises it',async()=>{
+  const r=setup(),job=await r.start();
+  assert.equal(r.state().remaining,null);
+  r.advance(4000);job.finish(25);
+  assert.equal(r.state().remaining,12);
+  r.advance(3000);
+  assert.equal(r.state().remaining,9);
+  job.finish(50);
+  assert.equal(r.state().remaining,7);
+  r.advance(10000);
+  assert.equal(r.state().remaining,0);
+  assert.equal(r.plays.length,0);
+});
+test('seeking, changing speed and replay reuse the same audio',async()=>{
+  const r=setup(),job=await r.start();
+  job.finish(100);
+  r.dispatch({type:'speed',speed:2});
+  r.dispatch({type:'seek',value:0.5});
+  assert.equal(r.state().position,45);
+  assert.equal(r.state().mode,'playing');
+  r.dispatch({type:'pause'});
+  r.dispatch({type:'seek',value:0.95});
+  assert.equal(r.state().position,85.5);
+  assert.equal(r.media[0].paused,true);
+  r.dispatch({type:'resume'});
+  assert.equal(r.media[0].playbackRate,2);
+  r.media[0].onended();
+  assert.equal(r.state().mode,'done');
+  r.dispatch({type:'resume'});
+  assert.equal(r.state().position,0);
+  assert.equal(r.workers.length,1);
+  assert.equal(r.requests.length,1);
+  assert.equal(r.media.length,1);
+});
+test('cancelling a lookup leaves no synthesis work',async()=>{
+  const r=setup();
+  r.dispatch({type:'play',value:'123456789'});
+  r.dispatch({type:'stop'});
+  await tick();
+  assert.ok(r.requests[0].signal.aborted);
+  assert.equal(r.workers.length,0);
+});
+test('stale completions cannot interrupt a new post',async()=>{
+  const r=setup(),old=await r.start();
+  old.finish(25);
+  r.dispatch({type:'stop'});
+  assert.ok(old.terminated);
+  const current=await r.start();
+  old.finish(100);
+  old.onerror();
+  assert.equal(r.plays.length,0);
+  current.finish(100);
+  assert.equal(r.plays.length,1);
+  r.dispatch({type:'stop'});
+  assert.ok(r.media[0].paused);
+  assert.deepEqual(r.revoked,['blob:audio']);
+  assert.equal(r.state().id,'');
+});
+test('failed synthesis discards partial audio and allows retry',async()=>{
+  const r=setup(),job=await r.start();
+  job.finish(40);
+  job.send({error:true});
+  assert.equal(r.state().mode,'error');
+  assert.equal(r.plays.length,0);
+  const second=await r.start();
+  second.finish(100);
+  assert.equal(r.state().mode,'playing');
+});
+test('buffering respects subsequent rate changes and rejects out-of-range rates',async()=>{
+  const r=setup(),job=await r.start();
+  r.dispatch({type:'speed',speed:1.25});
+  for (const speed of [2.5,3,9]) r.dispatch({type:'speed',speed});
+  job.finish(100);
+  assert.equal(r.media[0].playbackRate,1.25);
+});
+
+test('captions use passage sample offsets at all speeds, through pause, seek and replay',async()=>{
+  const r=setup(),job=await r.start(2);
+  // Some passages need several model batches. Only the last marks a boundary.
+  for(const [n,index] of [[10,null],[20,0],[60,1],[100,2]]) {
+    job.send({completed:n,passageEnd:index,pcm:new Int16Array((n<=20?5:40)*24000)});
+  }
+  assert.equal(r.state().caption,'');
+  assert.equal(r.dispatch({type:'subtitles',value:true}).caption,'First line.');
+  r.media[0].currentTime=9.99;
+  assert.equal(r.state().caption,'First line.');
+  r.media[0].currentTime=10;
+  assert.equal(r.state().caption,'Second line.');
+  r.dispatch({type:'pause'});
+  assert.equal(r.dispatch({type:'seek',value:0.95}).caption,'Third line.');
+  assert.equal(r.state().mode,'paused');
+  assert.equal(r.dispatch({type:'subtitles',value:false}).caption,'');
+  assert.equal(r.dispatch({type:'subtitles',value:true}).caption,'Third line.');
+  r.dispatch({type:'resume'});
+  r.media[0].onended();
+  assert.equal(r.state().caption,'');
+  assert.equal(r.dispatch({type:'resume'}).caption,'First line.');
+  assert.equal(r.dispatch({type:'stop'}).caption,'');
+  assert.equal(r.plays.length,3);
+  assert.equal(r.workers.length,1);
+});
+test('long passages show short phrases without losing or duplicating words',async()=>{
+  const r=setup(),job=await r.start();
+  const text=Array.from({length:26},(_,i)=>'word'+i).join(' ');
+  job.parts[0]=text;
+  job.send({completed:100,passageEnd:0,pcm:new Int16Array(24000*10)});
+  r.dispatch({type:'subtitles',value:true});
+  const lines=new Set();
+  for(let i=0;i<10;i+=0.1) {
+    r.media[0].currentTime=i;
+    lines.add(r.state().caption);
+  }
+  assert.ok(lines.size>1);
+  assert.equal([...lines].join(' '),text);
+  assert.ok([...lines].every(line=>line.length<=64));
+});
+
+test('turning autoplay off during buffering prepares one seekable track and waits for Play',async()=>{
+  const r=setup(),job=await r.start(2);
+  assert.equal(r.state().autoplay,true);
+  r.dispatch({type:'autoplay',value:false});
+  job.finish(100);
+  assert.equal(r.state().mode,'ready');
+  assert.equal(r.state().autoplay,false);
+  assert.equal(r.plays.length,0);
+  r.dispatch({type:'seek',value:0.5});
+  assert.equal(r.state().position,45);
+  assert.equal(r.state().mode,'ready');
+  r.dispatch({type:'resume'});
+  assert.equal(r.plays.length,1);
+  assert.equal(r.state().position,45);
+  assert.equal(r.media[0].playbackRate,2);
+  assert.equal(r.workers.length,1);
+  assert.equal(r.requests.length,1);
+});
+test('autoplay can be disabled from the start or switched back on during lookup',async()=>{
+  for (const enable of [false,true]) {
+    const r=setup();
+    r.dispatch({type:'play',value:'123456789',autoplay:false});
+    if (enable) r.dispatch({type:'autoplay',value:true});
+    await tick();
+    r.workers[0].send({total:10,backend:'wasm'});
+    r.workers[0].finish(10);
+    assert.equal(r.state().mode,enable?'playing':'ready');
+    assert.equal(r.plays.length,enable?1:0);
+    r.dispatch({type:'stop'});
+    assert.equal(r.state().duration,0);
+    assert.equal(r.revoked.length,1);
+  }
+});
