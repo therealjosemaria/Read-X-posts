@@ -41,10 +41,9 @@ for (const file of ['src/extension/synthesis.js','src/extension/michael.js','src
   'models/am_michael.bin','models/model_quantized.onnx','models/tokenizer.json']) {
   fs.copyFileSync(path.join(__dirname,'..',file),path.join(out,path.basename(file)));
 }
-for (const file of ['SOURCES.txt','ORT-LICENSE.txt','ORT-NOTICES.txt','ESPEAK-COPYING.txt']) {
+for (const file of ['SOURCES.txt','Apache-2.0.txt','ORT-LICENSE.txt','ORT-NOTICES.txt','ESPEAK-COPYING.txt']) {
   fs.copyFileSync(path.join(src,'../models',file),path.join(out,file));
 }
-fs.copyFileSync(path.join(src,'../node_modules/phonemizer/LICENSE'),path.join(out,'Apache-2.0.txt'));
 
 for (const file of ['LICENSE','PRIVACY.md','THIRD_PARTY_NOTICES.md']) {
   fs.copyFileSync(path.join(__dirname,'..',file),path.join(out,file));

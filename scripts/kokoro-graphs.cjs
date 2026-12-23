@@ -105,7 +105,11 @@ function splitKokoro(bytes,graphNames) {
       assert.equal(nodes.filter(n=>n.name.endsWith('/float_weights')).length,24);
       assert.ok(!nodes.some(n=>['ConvTranspose','ConvInteger','MatMulInteger'].includes(n.opType)));
     }
-    return onnx.ModelProto.encode({irVersion:model.irVersion,opsetImport:model.opsetImport,graph}).finish();
+    const docString = 'Modified by ReadX. This stage was split from the onnx-community conversion of ' +
+      'Kokoro-82M v1.0 by hexgrad (Apache-2.0) and references the original weights. ' +
+      (name.startsWith('residuals') ? 'Quantized convolutions were converted to floating point. ' : '') +
+      'See SOURCES.txt and Apache-2.0.txt.';
+    return onnx.ModelProto.encode({irVersion:model.irVersion,opsetImport:model.opsetImport,docString,graph}).finish();
   }
   return [
     stage(graphNames[0],input.map(i=>i.name),[low,lowNoise,highNoise,...styles.flat()]),

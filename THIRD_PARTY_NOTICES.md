@@ -9,7 +9,7 @@ The MIT license in LICENSE covers original ReadX code and documentation. Each th
 | Phonemizer.js 1.2.1 | [Xenova's wrapper](https://github.com/xenova/phonemizer.js/tree/6835144b7ee9043129222549c1ed2f6a27216278). Apache License 2.0. The browser bundle includes an eSpeak NG engine. |
 | eSpeak NG | [Upstream engine and data](https://github.com/espeak-ng/espeak-ng). GNU General Public License, version 3 or later. See ESPEAK-COPYING.txt and the upstream file-specific notices. |
 
-The notice files are in the models directory of the source tree and at the root of the built extension. Apache-2.0.txt is copied into the build from the Phonemizer.js package. The source tree excludes the speech binaries and installed dependencies.
+The notice files, including Apache-2.0.txt, are in the models directory of the source tree and at the root of the built extension. SOURCES.txt identifies the exact Michael voice file and lists the generated graphs. Each derived graph carries a modification notice in its ONNX model description. The source tree excludes the speech binaries and installed dependencies.
 
 ## Redistributing a build
 

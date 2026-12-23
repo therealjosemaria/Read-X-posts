@@ -1,7 +1,13 @@
 Kokoro-82M v1.0 by hexgrad, ONNX conversion by onnx-community
 https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/tree/1939ad2a8e416c0acfeecc08a694d14ef25f2231
 Unmodified onnx/model_quantized.onnx, voices/am_michael.bin, tokenizer.json
-Apache License 2.0 (Apache-2.0.txt)
+The model, tokenizer and Michael voice are distributed under the Apache
+License 2.0 (Apache-2.0.txt).
+
+Michael (am_michael) — American English voice from Kokoro by hexgrad
+https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md
+https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/blob/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/am_michael.bin
+SHA-256 1d1f21dd8da39c30705cd4c75d039d265e9bc4a2a93ed09bc9e1b1225eb95ba1
 
 ReadX adaptations generated locally by scripts/kokoro-graphs.cjs
 features.onnx, residuals-1.onnx, upsample.onnx, residuals-2.onnx, waveform.onnx

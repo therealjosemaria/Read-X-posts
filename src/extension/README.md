@@ -14,7 +14,9 @@ The switch below the link controls automatic playback. It starts on (**I**). Swi
 
 ## Local voice
 
-ReadX includes the quantized Kokoro-82M v1.0 model and Michael (am_michael), an American English voice. Speech runs locally with Phonemizer.js and ONNX Runtime Web. All voice files ship with the extension. No separate download or Pi connection is needed. See SOURCES.txt for details.
+ReadX includes Kokoro-82M v1.0 by hexgrad and Michael (`am_michael`), an American English voice. The model and voice come from onnx-community's conversion under the Apache License 2.0. ReadX keeps the original files intact and creates five additional graphs for local processing. The extension folder includes the license in `Apache-2.0.txt`, the sources and modifications in `SOURCES.txt`, and additional terms in `THIRD_PARTY_NOTICES.md`.
+
+Speech runs locally with Phonemizer.js and ONNX Runtime Web. All voice files ship with the extension. No separate download is needed.
 
 **Checking GPU…** appears when Chrome offers a hardware graphics processor. ReadX runs two small calculations locally and compares them with results produced on the CPU during the build. **Preparing on GPU + CPU** means the graphics processor handles the heavy voice synthesis layers while the CPU handles text, timing, upsampling and final audio reconstruction. Actual preparation time varies by device and post length.
 
