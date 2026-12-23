@@ -15,10 +15,18 @@ These five graphs reference the original bundled weights. The two residual
 graphs use floating-point convolutions with unpacked quantized filters.
 gpu-check.bin contains CPU reference outputs for synthetic test inputs.
 
-Phonemizer.js 1.2.1 by Xenova, Apache License 2.0
-https://github.com/xenova/phonemizer.js
-Includes eSpeak NG (see ESPEAK-COPYING.txt)
-https://github.com/espeak-ng/espeak-ng
+misaki-js 0.2.0 by Crealika, US English only
+https://github.com/CrealikaCom/misaki-js/tree/77b3faf88db8938089e4860adf46f9dad413541c
+https://registry.npmjs.org/misaki-js/-/misaki-js-0.2.0.tgz
+Unmodified JavaScript, tokenizer rules, tagger, US lexicons and BART weights
+as listed in scripts/misaki-files.json. See misaki/LICENSE, misaki/NOTICE,
+misaki/THIRD_PARTY_NOTICES.md and misaki/licenses/spacy.txt in the package.
+The upstream notices cover additional files outside our US English subset.
+Hexgrad's Misaki data and code, Crealika's port and tagger, and Peter Reid's
+US English fallback weights use Apache 2.0. The spaCy rules use MIT.
+https://github.com/hexgrad/misaki/tree/fba1236
+https://huggingface.co/PeterReid/graphemes_to_phonemes_en_us
+https://github.com/explosion/spaCy
 
 ONNX Runtime Web 1.22.0 by Microsoft (ORT-LICENSE.txt, ORT-NOTICES.txt)
 https://github.com/microsoft/onnxruntime/tree/v1.22.0

@@ -4,6 +4,10 @@ require('./models.cjs').checkModels();
 const src = path.join(__dirname, '../src');
 const out = path.join(__dirname, '../dist/Read-X-posts');
 fs.mkdirSync(out, {recursive:true});
+// An unpacked installation can reuse a directory built before 0.15.0.
+for (const obsolete of ['phonemizer.js','ESPEAK-COPYING.txt']) {
+  fs.rmSync(path.join(out,obsolete),{force:true});
+}
 for (const file of ['reader-core.js','post-link.js','extension/reader.css','extension/app.js',
                     'extension/README.md','extension/player.html','extension/manifest.json',
                     'extension/worker.js','extension/overlay.js','extension/clipboard.js']) {
@@ -31,17 +35,23 @@ for (const [size,file] of Object.entries({...manifest.icons,...manifest.action.d
 }
 fs.writeFileSync(path.join(out,'../Read-X-posts-icon.png'),renderIcon(512));
 for (const file of ['src/extension/synthesis.js','src/extension/michael.js','src/extension/acceleration.mjs',
+  'src/extension/pronunciation.mjs',
   'node_modules/onnxruntime-web/dist/ort.webgpu.bundle.min.mjs',
   'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.mjs',
   'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm',
   'node_modules/onnxruntime-web/dist/ort.wasm.bundle.min.mjs',
   'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs',
   'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm',
-  'node_modules/phonemizer/dist/phonemizer.js',
   'models/am_michael.bin','models/model_quantized.onnx','models/tokenizer.json']) {
   fs.copyFileSync(path.join(__dirname,'..',file),path.join(out,path.basename(file)));
 }
-for (const file of ['SOURCES.txt','Apache-2.0.txt','ORT-LICENSE.txt','ORT-NOTICES.txt','ESPEAK-COPYING.txt']) {
+// Keep upstream modules and notices intact. Bundle only the US English runtime.
+for (const file of require('./misaki-files.json')) {
+  const target=path.join(out,'misaki',file);
+  fs.mkdirSync(path.dirname(target),{recursive:true});
+  fs.copyFileSync(path.join(__dirname,'../node_modules/misaki-js',file),target);
+}
+for (const file of ['SOURCES.txt','Apache-2.0.txt','ORT-LICENSE.txt','ORT-NOTICES.txt']) {
   fs.copyFileSync(path.join(src,'../models',file),path.join(out,file));
 }
 

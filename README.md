@@ -7,7 +7,7 @@ Listen to a public X post in Chrome. Paste the link, press **Play**, then close 
   <img src="docs/playback.png" width="49%" alt="Dark theme with playback in progress at 1.5 times normal speed">
 </p>
 
-**Source preview · 0.14.2** — [Build the extension](#build-from-source) to try it in Chrome. The build bundles the model and voice. A prebuilt download and Chrome Web Store listing are pending review of the [third-party distribution requirements](THIRD_PARTY_NOTICES.md).
+**Version 0.15.0** · [Build the extension](#build-from-source) to try it in Chrome. The build includes the model, voice and US English pronunciation data. [Third-party notices](THIRD_PARTY_NOTICES.md) cover the packaged components.
 
 On first use, choose **Paste manually** or **Enable auto-fill**. With auto-fill, the extension checks your clipboard once when you open the idle popup. You can change this under **? → Clipboard & privacy**. Starting a post sends its numeric identifier to FxTwitter to retrieve the available text. Speech is generated on your device. Read the [privacy policy](PRIVACY.md) for details.
 
@@ -39,6 +39,8 @@ The manual installation archive is `dist/Read-X-posts-Chrome.zip`. The Chrome We
 ## Voice credits
 
 The extension uses **Michael** (`am_michael`), an American English voice from [Kokoro-82M by hexgrad](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md). The model and [Michael voice file](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/blob/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/am_michael.bin) come from onnx-community's conversion under the [Apache License 2.0](models/Apache-2.0.txt). The build preserves the original files and generates five additional graphs for local processing. See [model sources and modifications](models/SOURCES.txt).
+
+[Misaki.js](https://github.com/CrealikaCom/misaki-js) converts text into Kokoro's pronunciation symbols on your device. It replaces the former eSpeak NG component in 0.15.0. The same Michael voice may pronounce names, abbreviations and words with multiple meanings differently. The extension loads all pronunciation files from its own package.
 
 ## Contribute
 

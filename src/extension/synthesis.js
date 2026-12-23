@@ -1,5 +1,9 @@
 import {hardwareAdapter,createSession,validWaveform} from './acceleration.mjs';
-import {phonemize} from './phonemizer.js';
+import {fromUrl} from './misaki/src/index.js';
+import {speechBatches} from './pronunciation.mjs';
+
+// Load the packaged US lexicons, tagger and unknown-word model once per worker.
+const loadEnglish=fromUrl(new URL('./misaki/data/',import.meta.url));
 
 function failed() {
   self.postMessage({error:true});
@@ -15,23 +19,11 @@ async function load(adapter) {
   const ort=adapter ? await import('./ort.webgpu.bundle.min.mjs') : await import('./ort.wasm.bundle.min.mjs');
   ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(navigator.hardwareConcurrency || 1, 4) : 1;
   ort.env.wasm.wasmPaths = new URL('.', self.location.href).href;
-  const [model,voice,tokenizer]=await Promise.all(
-    ['model_quantized.onnx','am_michael.bin','tokenizer.json'].map(read));
+  const [model,voice,tokenizer,phonemize]=await Promise.all([
+    read('model_quantized.onnx'),read('am_michael.bin'),read('tokenizer.json'),loadEnglish('us')
+  ]);
   const session=await createSession(ort,model,adapter,failed,read);
-  return {ort,session,gpu:!!adapter,styles:new Float32Array(voice),vocab:tokenizer.model.vocab};
-}
-
-async function tokenize(text, vocab) {
-  // Keep punctuation that the phonemizer would otherwise discard.
-  const pieces = text.split(/([,;:.!?…—]+(?=\s|$))/u);
-  let phones = '';
-  for (const [index,piece] of pieces.entries()) {
-    if (index%2) phones += piece+' ';
-    else if (piece.trim()) phones += (await phonemize(piece.trim(),'en-us')).join(' ');
-  }
-  phones = phones.trim().replace(/ʲ/g,'j').replace(/r/g,'ɹ').replace(/x/g,'k').replace(/ɬ/g,'l');
-  const ids = Array.from(phones,ch=>vocab[ch]).filter(Number.isInteger);
-  return ids;
+  return {ort,session,gpu:!!adapter,styles:new Float32Array(voice),vocab:tokenizer.model.vocab,phonemize};
 }
 
 async function generate(ids,{ort,session,styles,gpu}) {
@@ -57,19 +49,7 @@ self.onmessage = async ({data:{passages,cpuOnly,resumeAt}}) => {
     const adapter=cpuOnly ? null : await hardwareAdapter(navigator.gpu);
     if (adapter) self.postMessage({startingGPU:true});
     const model=await load(adapter);
-    const batches=[];
-    let total=0;
-    for (const [index,passage] of passages.entries()) {
-      const ids=await tokenize(passage,model.vocab);
-      total+=ids.length;
-      while (ids.length) {
-        let n=Math.min(510,ids.length);
-        if (ids.length>n) n=ids.lastIndexOf(model.vocab[' '],n-1)+1 || n;
-        const tokens=ids.splice(0,n);
-        batches.push({tokens,passageEnd:ids.length ? null : index});
-      }
-    }
-    if (!total) throw Error('No speech tokens');
+    const {batches,total}=speechBatches(passages,model);
     self.postMessage({total,backend:adapter ? 'webgpu' : 'wasm'});
     let completed=0;
     for (const {tokens:batch,passageEnd} of batches) {

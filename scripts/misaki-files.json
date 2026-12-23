@@ -1,0 +1,21 @@
+[
+  "src/index.js",
+  "src/bart.js",
+  "src/g2p.js",
+  "src/lexicon.js",
+  "src/normalize.js",
+  "src/num2words-en.js",
+  "src/tagger.js",
+  "src/tokenizer.js",
+  "data/bart-us.bin",
+  "data/bart-us.json",
+  "data/spacy-tokenizer.json",
+  "data/tagger.json",
+  "data/us_gold.json",
+  "data/us_silver.json",
+  "LICENSE",
+  "NOTICE",
+  "THIRD_PARTY_NOTICES.md",
+  "licenses/spacy.txt",
+  "licenses/phonemis-MIT.txt"
+]

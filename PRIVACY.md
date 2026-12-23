@@ -1,8 +1,8 @@
 # Read X posts privacy policy
 
-This policy covers the Read X posts Chrome extension, version 0.14.2.
+This policy covers the Read X posts Chrome extension, version 0.15.0.
 
-The extension retrieves one public X post over the internet and reads it aloud. Your browser generates the speech on your device using the voice files included with the extension.
+The extension retrieves one public X post over the internet and reads it aloud. Your browser prepares pronunciations and generates speech on your device using the dictionaries, models and voice files included with the extension.
 
 ## Your clipboard and links
 

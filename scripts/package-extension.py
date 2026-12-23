@@ -9,11 +9,26 @@ app.js clipboard.js overlay.js michael.js synthesis.js model_quantized.onnx am_m
 features.onnx residuals-1.onnx upsample.onnx residuals-2.onnx waveform.onnx gpu-check.bin
 acceleration.mjs ort.webgpu.bundle.min.mjs ort-wasm-simd-threaded.jsep.mjs ort-wasm-simd-threaded.jsep.wasm
 tokenizer.json ort.wasm.bundle.min.mjs ort-wasm-simd-threaded.mjs
-ort-wasm-simd-threaded.wasm phonemizer.js Apache-2.0.txt SOURCES.txt
-ORT-LICENSE.txt ORT-NOTICES.txt ESPEAK-COPYING.txt""".split()
+ort-wasm-simd-threaded.wasm pronunciation.mjs Apache-2.0.txt SOURCES.txt
+ORT-LICENSE.txt ORT-NOTICES.txt""".split()
+misaki = json.loads(Path(__file__).with_name("misaki-files.json").read_text())
+for name in misaki:
+    original = dist.parent / "node_modules/misaki-js" / name
+    if original.read_bytes() != (dist / "Read-X-posts/misaki" / name).read_bytes():
+        raise ValueError("Misaki file differs from installed package: " + name)
+    files.append("misaki/" + name)
 manifest = json.loads((dist / "Read-X-posts/manifest.json").read_text())
 files += sorted(set(manifest["icons"].values()) | set(manifest["action"]["default_icon"].values()))
 files += ["LICENSE", "PRIVACY.md", "THIRD_PARTY_NOTICES.md"]
+
+# Keep the unpacked extension and both release archives on the same allowlist.
+unpacked = dist / "Read-X-posts"
+present = {p.relative_to(unpacked).as_posix() for p in unpacked.rglob("*")
+           if p.is_file() and p.name != ".DS_Store" and "_metadata" not in p.parts}
+if present != set(files):
+    raise ValueError(f"Unexpected or missing build files: {sorted(present ^ set(files))}")
+if {"phonemizer.js", "ESPEAK-COPYING.txt"} & present:
+    raise ValueError("Legacy pronunciation files in release")
 
 # A manual install extracts to one folder. Chrome's upload expects manifest.json at the root.
 for filename, prefix in [("Read-X-posts-Chrome.zip", "Read-X-posts/"), ("Read-X-posts-Store.zip", "")]:
