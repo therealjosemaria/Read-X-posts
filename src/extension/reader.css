@@ -17,10 +17,9 @@ main{padding:18px 18px 20px}
 #privacy{padding:20px;font-size:14px;line-height:1.5}
 #privacy h2{font-size:19px;margin:0;letter-spacing:-.4px}
 #privacy p{margin:10px 0}
-#privacy .privacyHint{color:var(--muted);font-size:13px}
 #privacy div{display:flex;gap:10px;margin-top:17px}
 #privacy button{flex:1;border:1px solid var(--line);min-height:40px}
-#privacy #autoFill{background:var(--primary);color:var(--bg);border-color:transparent}
+#privacy button[aria-pressed=true]{background:var(--primary);color:var(--bg);border-color:transparent}
 #privacySettings{color:var(--accent);font-size:13px;width:100%;min-height:25px;margin-top:2px}
 body:has(#privacy:not([hidden])) main{display:none}
 /* Leave enough room above the help button in the compact playback view. */

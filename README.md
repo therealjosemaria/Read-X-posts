@@ -7,9 +7,9 @@ Listen to a public X post in Chrome. Paste the link, press **Play**, then close 
   <img src="docs/playback.png" width="49%" alt="Dark theme with playback in progress at 1.5 times normal speed">
 </p>
 
-**Version 0.15.0** · [Build the extension](#build-from-source) to try it in Chrome. The build includes the model, voice and US English pronunciation data. [Third-party notices](THIRD_PARTY_NOTICES.md) cover the packaged components.
+**Version 0.15.1** · [Build the extension](#build-from-source) to try it in Chrome. The build includes the model, voice and US English pronunciation data. [Third-party notices](THIRD_PARTY_NOTICES.md) cover the packaged components.
 
-On first use, choose **Paste manually** or **Enable auto-fill**. With auto-fill, the extension checks your clipboard once when you open the idle popup. You can change this under **? → Clipboard & privacy**. Starting a post sends its numeric identifier to FxTwitter to retrieve the available text. Speech is generated on your device. Read the [privacy policy](PRIVACY.md) for details.
+The popup opens directly to the player. Paste a link or click **Paste & Play** to use a copied link. To fill the field automatically when you open the idle popup, choose **? → Clipboard & privacy → Auto-fill**. This is off by default. Starting a post sends its numeric identifier to FxTwitter to retrieve the available text. Read the [privacy policy](PRIVACY.md) for details.
 
 ## Listen
 

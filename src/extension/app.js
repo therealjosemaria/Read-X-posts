@@ -13,19 +13,24 @@
   const theme=el('theme');
   const autoplay=el('autoplay');
   const privacy=el('privacy'),settings=el('privacySettings');
-  let clipboardMode;
-  try {clipboardMode=localStorage.getItem('readx.clipboardMode');} catch {}
+  let clipboardMode='manual',checkedClipboard=false;
+  try {
+    if (localStorage.getItem('readx.clipboardMode')==='auto') clipboardMode='auto';
+  } catch {}
   function showPrivacy() {
     showHelp(false);
     showPasteOptions(false);
     privacy.hidden=false;
-    el('manualPaste').focus();
+    el('manualPaste').setAttribute('aria-pressed',String(clipboardMode==='manual'));
+    el('autoFill').setAttribute('aria-pressed',String(clipboardMode==='auto'));
+    el(clipboardMode==='auto' ? 'autoFill' : 'manualPaste').focus();
   }
   function chooseMode(mode) {
     clipboardMode=mode;
     try {localStorage.setItem('readx.clipboardMode',mode);} catch {}
     privacy.hidden=true;
-    start();
+    field.focus();
+    if (!button.disabled) fillCopiedLink();
   }
   el('manualPaste').onclick=()=>chooseMode('manual');
   el('autoFill').onclick=()=>chooseMode('auto');
@@ -130,7 +135,11 @@
     if (!actions.contains(event.target)) showPasteOptions(false);
   });
   window.addEventListener('keydown',event=>{
-    if (event.key==='Escape' && !panel.hidden) {
+    if (event.key==='Escape' && !privacy.hidden) {
+      event.preventDefault();
+      privacy.hidden=true;
+      field.focus();
+    } else if (event.key==='Escape' && !panel.hidden) {
       event.preventDefault();
       if (theme.contains(document.activeElement)) help.focus();
       showHelp(false);
@@ -296,21 +305,24 @@
     e.preventDefault();
     if (!e.repeat) changeSpeed(speeds[speeds.findIndex(item=>+item.value===rate)+step]);
   });
+  async function fillCopiedLink() {
+    if (!extension || !privacy.hidden || clipboardMode!=='auto' || checkedClipboard || edited) return;
+    if (!['idle','done','error'].includes(state.mode)) return;
+    checkedClipboard=true;
+    const copied=await copiedPost();
+    if (copied && !edited && privacy.hidden && clipboardMode==='auto' && copied!==state.id) {
+      field.value=link(copied);
+      if (state.id || state.mode==='error') send('stop');
+      paint({mode:'idle',subtitles:state.subtitles});
+      button.focus();
+    }
+  }
   async function start() {
     field.focus();
     await send('state');
-    if (edited || !privacy.hidden) return;
+    if (edited) return;
     if (state.id) {field.value=link(state.id);button.textContent=labels[state.mode];}
-    if (extension && clipboardMode==='auto' && ['idle','done','error'].includes(state.mode)) {
-      const copied=await copiedPost();
-      if (copied && !edited && privacy.hidden && clipboardMode==='auto' && copied!==state.id) {
-        field.value=link(copied);
-        if (state.id || state.mode==='error') send('stop');
-        paint({mode:'idle',subtitles:state.subtitles});
-        button.focus();
-      }
-    }
+    fillCopiedLink();
   }
-  if (extension && !['auto','manual'].includes(clipboardMode)) showPrivacy();
-  else start();
+  start();
 })();

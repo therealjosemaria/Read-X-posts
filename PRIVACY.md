@@ -1,12 +1,12 @@
 # Read X posts privacy policy
 
-This policy covers the Read X posts Chrome extension, version 0.15.0.
+This policy covers the Read X posts Chrome extension, version 0.15.1.
 
 The extension retrieves one public X post over the internet and reads it aloud. Your browser prepares pronunciations and generates speech on your device using the dictionaries, models and voice files included with the extension.
 
 ## Your clipboard and links
 
-On first use you can choose **Paste manually** or **Enable auto-fill**. Open **? → Clipboard & privacy** to change this setting.
+Manual paste is the default. Opening the popup does not read your clipboard unless you have enabled **Auto-fill** under **? → Clipboard & privacy**. Updates keep your saved choice.
 
 - In manual mode, paste into the link field yourself or choose a paste action.
 - With auto-fill, opening the toolbar popup while idle, after a completed post or after an error can read the current clipboard text once. The extension checks it locally for a supported post link. It never monitors clipboard changes in the background.

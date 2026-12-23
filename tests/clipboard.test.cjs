@@ -320,42 +320,88 @@ test('the popup distinguishes a GPU check from verified GPU preparation',async t
   assert.equal(doc.querySelector('#listen').textContent,'Cancel');
 });
 
-test('first use blocks shortcuts and clipboard access until the user chooses a mode',async t=>{
+test('first open goes straight to a focused player with one-click Paste & Play',async t=>{
   const storage=new Map();
   const p=await setup(t,{storage});
-  assert.equal(p.doc.getElementById('privacy').hidden,false);
-  space(p,p.doc.activeElement);
-  p.w.dispatchEvent(new p.w.KeyboardEvent('keydown',{key:'>',shiftKey:true}));
-  assert.deepEqual(p.calls,[]);
-  assert.equal(p.reads(),0);
-  p.doc.getElementById('manualPaste').click();
-  await tick();
+  assert.equal(p.doc.getElementById('privacy').hidden,true);
+  assert.doesNotMatch(p.doc.body.textContent,/Welcome to|agree and continue/i);
+  assert.equal(p.doc.activeElement,p.field);
   assert.equal(p.reads(),0);
   assert.equal(p.field.value,'');
   assert.deepEqual(p.calls,['state']);
+  const play=p.doc.getElementById('listen');
+  assert.equal(play.disabled,false);
+  assert.equal(play.textContent,'Paste & Play');
+  play.click();
+  await tick();
+  assert.equal(p.reads(),1);
+  assert.deepEqual(p.calls,['state','play']);
+  assert.equal(p.commands.at(-1).value,'123456789');
+  assert.equal(storage.has('readx.clipboardMode'),false);
   const reopened=await setup(t,{storage});
   assert.equal(reopened.doc.getElementById('privacy').hidden,true);
   assert.equal(reopened.reads(),0);
-  await reopened.doc.getElementById('pasteOnly').onclick();
-  assert.equal(reopened.reads(),1);
-  assert.equal(reopened.field.value,'https://x.com/i/status/123456789');
-  assert.deepEqual(reopened.calls,['state']);
+});
+test('manual input and keyboard playback work from first open without a clipboard read',async t=>{
+  const p=await setup(t,{storage:new Map()});
+  p.field.value=link;
+  p.field.dispatchEvent(new p.w.Event('input',{bubbles:true}));
+  assert.equal(p.doc.getElementById('listen').textContent,'Play');
+  space(p,p.field);
+  assert.deepEqual(p.calls,['state','play']);
+  assert.equal(p.reads(),0);
+});
+test('unavailable or unknown preferences default to manual paste without a prompt',async t=>{
+  for (const storage of [new Map([['readx.clipboardMode','unexpected']]),{get(){throw Error('unavailable');}}]) {
+    const p=await setup(t,{storage});
+    assert.equal(p.doc.getElementById('privacy').hidden,true);
+    assert.equal(p.reads(),0);
+    assert.deepEqual(p.calls,['state']);
+  }
+});
+function openSettings(p) {
+  p.doc.getElementById('help').click();
+  p.doc.getElementById('privacySettings').click();
+  assert.equal(p.doc.getElementById('privacy').hidden,false);
+}
+test('clipboard settings can be dismissed without changing the link or starting playback',async t=>{
+  const storage=new Map();
+  const p=await setup(t,{storage});
+  p.field.value=link;
+  p.field.dispatchEvent(new p.w.Event('input',{bubbles:true}));
+  openSettings(p);
+  assert.equal(p.doc.getElementById('manualPaste').getAttribute('aria-pressed'),'true');
+  space(p,p.doc.activeElement);
+  p.w.dispatchEvent(new p.w.KeyboardEvent('keydown',{key:'>',shiftKey:true}));
+  p.w.dispatchEvent(new p.w.KeyboardEvent('keydown',{key:'Escape'}));
+  assert.equal(p.doc.getElementById('privacy').hidden,true);
+  assert.equal(p.doc.activeElement,p.field);
+  assert.equal(p.field.value,link);
+  assert.equal(storage.has('readx.clipboardMode'),false);
+  assert.equal(p.reads(),0);
+  assert.deepEqual(p.calls,['state']);
 });
 test('auto-fill is opt-in, persists and can be turned off under help',async t=>{
   const storage=new Map();
   const p=await setup(t,{storage});
+  openSettings(p);
   p.doc.getElementById('autoFill').click();
   await tick();
   assert.equal(p.reads(),1);
   assert.equal(p.field.value,'https://x.com/i/status/123456789');
+  assert.equal(storage.get('readx.clipboardMode'),'auto');
   assert.deepEqual(p.calls,['state']);
   const reopened=await setup(t,{storage});
   assert.equal(reopened.reads(),1);
-  reopened.doc.getElementById('help').click();
-  reopened.doc.getElementById('privacySettings').click();
-  assert.equal(reopened.doc.getElementById('privacy').hidden,false);
+  openSettings(reopened);
+  assert.equal(reopened.doc.getElementById('autoFill').getAttribute('aria-pressed'),'true');
+  reopened.doc.getElementById('autoFill').click();
+  await tick();
+  assert.equal(reopened.reads(),1);
+  openSettings(reopened);
   reopened.doc.getElementById('manualPaste').click();
   await tick();
+  assert.equal(storage.get('readx.clipboardMode'),'manual');
   assert.equal(reopened.reads(),1);
   assert.equal((await setup(t,{storage})).reads(),0);
 });

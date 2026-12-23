@@ -1,12 +1,12 @@
-# Read X posts 0.15.0
+# Read X posts 0.15.1
 
 Open chrome://extensions, enable Developer mode and choose Load unpacked. Select this folder containing manifest.json. To update an existing copy, replace its files and click Reload on the **Read X posts** card.
 
-On first use, choose **Paste manually** or **Enable auto-fill**. Change your choice under **? → Clipboard & privacy**.
+The popup opens directly to the player. Manual paste is the default. To fill the link automatically when the popup opens, choose **? → Clipboard & privacy → Auto-fill**.
 
 With an empty field, **Paste & Play** reads the current clipboard and starts a valid post. With a link already in the field, **Play** uses that link. Open the arrow beside the button to choose **Paste** (fill only) or **Paste & Play** (replace and start). Invalid clipboard text leaves the field unchanged.
 
-Copy a public X post link, open **Read X posts** and press **Play**. You can also paste the link manually. The bar shows preparation progress, then audio position. Click or drag it to seek. Open the question mark in the lower-right corner for keyboard shortcuts and the theme setting. Auto follows the system appearance. Light and Dark override it. The theme and automatic playback preference are saved locally.
+The bar shows preparation progress, then audio position. Click or drag it to seek. Open the question mark in the lower-right corner for keyboard shortcuts and the theme setting. Auto follows the system appearance. Light and Dark override it. The theme and automatic playback preference are saved locally.
 
 Pin **Read X posts** in Chrome to see the countdown on its toolbar icon even when the popup is closed. The badge shows **…** while estimating or finishing, **1:16** for a minute and 16 seconds, or **42s** for 42 seconds. Longer estimates use rounded minutes. Hover over the icon for the full estimate. The badge clears when preparation finishes, fails or is canceled.
 
