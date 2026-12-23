@@ -16,7 +16,7 @@ test('the bundled model splits into connected stages that reuse its original wei
   let gpuConvs=0;
   for (const [i,graph] of graphs.entries()) {
     const {graph:g,docString}=onnx.ModelProto.decode(graph);
-    assert.match(docString,/Modified by ReadX.*Kokoro-82M.*hexgrad.*Apache-2\.0/);
+    assert.match(docString,/Modified by Read X posts.*Kokoro-82M.*hexgrad.*Apache-2\.0/);
     assert.equal(docString.includes('floating point'),gpuStages.has(g.name));
     assert.equal(g.name,stages[i]);
     for (const input of g.input) assert.ok(available.delete(input.name),input.name);

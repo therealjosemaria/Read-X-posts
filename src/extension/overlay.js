@@ -8,7 +8,7 @@
   const line=document.createElement('button');
   line.type='button';
   line.dir='auto';
-  line.title='Hide ReadX subtitles';
+  line.title='Hide Read X posts subtitles';
   line.style.cssText='all:initial;display:block;box-sizing:border-box;max-width:100%;padding:9px 14px;border-radius:10px;background:rgba(15,20,25,.93);color:white;font:500 18px/1.4 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;text-align:center;text-wrap:balance;overflow-wrap:anywhere;cursor:pointer;box-shadow:0 2px 12px #0002';
   root.append(line);
   line.onclick=event=>{

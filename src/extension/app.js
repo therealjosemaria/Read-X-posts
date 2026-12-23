@@ -233,7 +233,7 @@
         poll=setTimeout(()=>send('state'),state.mode==='playing'?200:500);
       }
     } catch {
-      if (key===serial) paint({mode:'error',error:'Reopen ReadX to reconnect to the player.'});
+      if (key===serial) paint({mode:'error',error:'Reopen Read X posts to reconnect to the player.'});
     }
   }
   function play() {

@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 require('./models.cjs').checkModels();
 const src = path.join(__dirname, '../src');
-const out = path.join(__dirname, '../dist/ReadX');
+const out = path.join(__dirname, '../dist/Read-X-posts');
 fs.mkdirSync(out, {recursive:true});
 for (const file of ['reader-core.js','post-link.js','extension/reader.css','extension/app.js',
                     'extension/README.md','extension/player.html','extension/manifest.json',
@@ -11,9 +11,9 @@ for (const file of ['reader-core.js','post-link.js','extension/reader.css','exte
 }
 // Render the same square mark in the popup, hosted reader and Chrome UI.
 const {Resvg}=require('@resvg/resvg-js');
-const mark=fs.readFileSync(path.join(src,'extension/readx.svg'),'utf8').trim();
+const mark=fs.readFileSync(path.join(src,'extension/read-x-posts.svg'),'utf8').trim();
 const html=fs.readFileSync(path.join(src,'extension/reader.html'),'utf8')
-  .replace('<!-- ReadX icon -->',mark);
+  .replace('<!-- Read X posts icon -->',mark);
 fs.writeFileSync(path.join(out,'reader.html'),html);
 const manifest=JSON.parse(fs.readFileSync(path.join(out,'manifest.json'),'utf8'));
 fs.mkdirSync(path.join(out,'icons'),{recursive:true});
@@ -29,7 +29,7 @@ function renderIcon(width) {
 for (const [size,file] of Object.entries({...manifest.icons,...manifest.action.default_icon})) {
   fs.writeFileSync(path.join(out,file),renderIcon(Number(size)));
 }
-fs.writeFileSync(path.join(out,'../ReadX-icon.png'),renderIcon(512));
+fs.writeFileSync(path.join(out,'../Read-X-posts-icon.png'),renderIcon(512));
 for (const file of ['src/extension/synthesis.js','src/extension/michael.js','src/extension/acceleration.mjs',
   'node_modules/onnxruntime-web/dist/ort.webgpu.bundle.min.mjs',
   'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.mjs',

@@ -14,14 +14,14 @@ async function dispatch(command) {
 }
 // Chrome only has room for a few characters. Keep the full estimate on hover.
 function badgeFor({mode,remaining}) {
-  if (mode==='loading') return ['…','ReadX · Loading post…'];
-  if (mode!=='buffering') return ['','ReadX'];
-  if (remaining==null) return ['…','ReadX · Estimating time…'];
-  if (remaining<=0) return ['…','ReadX · Finishing audio…'];
+  if (mode==='loading') return ['…','Read X posts · Loading post…'];
+  if (mode!=='buffering') return ['','Read X posts'];
+  if (remaining==null) return ['…','Read X posts · Estimating time…'];
+  if (remaining<=0) return ['…','Read X posts · Finishing audio…'];
   const clock=Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0');
   const text=remaining<60 ? remaining+'s' : remaining<600 ? clock :
     remaining<=999*60 ? Math.ceil(remaining/60)+'m' : Math.ceil(remaining/3600)+'h';
-  return [text,'ReadX · About '+clock+' left'];
+  return [text,'Read X posts · About '+clock+' left'];
 }
 
 let pending=Promise.resolve(),timer,lastTitle;
@@ -43,7 +43,7 @@ function enqueue(command,reply) {
   // Serialize timer reads with Play and Cancel so a late response cannot
   // restore a previous post's countdown.
   pending=pending.then(()=>dispatch(command)).catch(()=>null).then(result=>{
-    const state=result || {mode:'error',error:'Could not connect to the player. Reopen ReadX and try again.'};
+    const state=result || {mode:'error',error:'Could not connect to the player. Reopen Read X posts and try again.'};
     updateBadge(state);
     reply?.(state);
   });

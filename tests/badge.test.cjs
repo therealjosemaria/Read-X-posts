@@ -53,12 +53,12 @@ test('toolbar follows the player estimate without a popup and clears when ready'
     [76,'1:16'],[75,'1:15'],[60,'1:00'],[59,'59s'],[1,'1s'],[0,'…'],[4,'4s']]){
     await r.poll({mode:'buffering',remaining,id:'123456789',caption:'Private content'});
     assert.equal(r.badge.at(-1),text);
-    if (remaining===76) assert.equal(r.titles.at(-1),'ReadX · About 1:16 left');
+    if (remaining===76) assert.equal(r.titles.at(-1),'Read X posts · About 1:16 left');
   }
   assert.doesNotMatch(r.titles.join(' '),/123456789|Private content/);
   await r.poll({mode:'ready',remaining:0});
   assert.equal(r.badge.at(-1),'');
-  assert.equal(r.titles.at(-1),'ReadX');
+  assert.equal(r.titles.at(-1),'Read X posts');
   assert.equal(r.polling(),false);
   assert.equal(r.commands.filter(c=>c==='play').length,1);
 });
@@ -77,7 +77,7 @@ test('playback, errors and a closed player each clear the badge without creating
     const r=await setup({mode:'buffering',remaining:55});
     await r.poll(next);
     assert.equal(r.badge.at(-1),'');
-    assert.equal(r.titles.at(-1),'ReadX');
+    assert.equal(r.titles.at(-1),'Read X posts');
     assert.equal(r.polling(),false);
     assert.equal(r.created(),0);
   }

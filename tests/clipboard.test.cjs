@@ -160,6 +160,16 @@ test('shortcut help opens on hover or focus, pins on click and dismisses without
   assert.deepEqual(p.calls,['state']);
 });
 
+test('Read X posts uses the same casing in Chrome, the popup and the toolbar',async t=>{
+  const {doc}=await setup(t);
+  const manifest=JSON.parse(src('manifest.json'));
+  assert.equal(manifest.name,'Read X posts');
+  assert.equal(manifest.action.default_title,manifest.name);
+  assert.equal(doc.title,manifest.name);
+  assert.equal(doc.getElementById('brand').getAttribute('aria-label'),manifest.name);
+  assert.equal(manifest.version,require('../package.json').version);
+});
+
 test('minimal header and visible idle timeline',async t=>{
   const {doc}=await setup(t);
   assert.doesNotMatch(doc.querySelector('header').textContent,/Michael|Kokoro/i);

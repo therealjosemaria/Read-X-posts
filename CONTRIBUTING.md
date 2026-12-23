@@ -1,6 +1,6 @@
-# Contributing to ReadX
+# Contributing to Read X posts
 
-Open an issue describing the behavior you want to change, or fork the repository and send a focused pull request. Contributions to original ReadX files use the project's MIT license. For third-party material, identify the source, license and any modifications.
+Open an issue describing the behavior you want to change, or fork the repository and send a focused pull request. Contributions to original Read X posts files use the project's MIT license. For third-party material, identify the source, license and any modifications.
 
 ## Where to work
 

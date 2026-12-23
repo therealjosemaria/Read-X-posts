@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "ReadX",
-  "version": "0.14.1",
+  "name": "Read X posts",
+  "version": "0.14.2",
   "minimum_chrome_version": "116",
   "cross_origin_opener_policy": {"value": "same-origin"},
   "cross_origin_embedder_policy": {"value": "require-corp"},
-  "description": "Click to check for a copied X post link, then press Play to listen on your device.",
+  "description": "Listen to public X posts with on-device speech. Paste a link or enable clipboard auto-fill, then press Play.",
   "permissions": ["clipboardRead", "offscreen", "activeTab", "scripting"],
   "host_permissions": ["https://api.fxtwitter.com/*"],
   "icons": {
@@ -15,7 +15,7 @@
     "128": "icons/128.png"
   },
   "action": {
-    "default_title": "ReadX",
+    "default_title": "Read X posts",
     "default_popup": "reader.html",
     "default_icon": {
       "16": "icons/16.png",
