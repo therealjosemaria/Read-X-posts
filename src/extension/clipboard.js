@@ -4,6 +4,12 @@
 async function readCopiedId() {
   if (document.hasFocus()) return PostLink.id(await navigator.clipboard.readText());
   if (!chrome.extension.getViews({type:'popup'}).includes(window)) throw Error('Popup closed');
+  return pasteCopiedId();
+}
+
+// Offscreen documents have no focus. Intercept the single paste before any
+// text enters the DOM and keep only the validated post number.
+function pasteCopiedId() {
   let id;
   function capture(event) {
     event.preventDefault();

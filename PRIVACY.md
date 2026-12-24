@@ -1,6 +1,6 @@
 # Read X posts privacy policy
 
-This policy covers Read X posts 0.16.1. Previous versions have separate policies for [0.16.0](https://github.com/therealjosemaria/Read-X-posts/blob/31e6a9936e536768d5e66e993e3b03d66db83855/PRIVACY.md) and [0.15.1](https://github.com/therealjosemaria/Read-X-posts/blob/14ae3a69e95a4ea4cc37f2e4b0138b55d410f4ea/PRIVACY.md).
+This policy covers Read X posts 0.16.2. Previous versions have separate policies for [0.16.1](https://github.com/therealjosemaria/Read-X-posts/blob/87958501c5d50cf2d4091ce298d658573d3f2536/PRIVACY.md), [0.16.0](https://github.com/therealjosemaria/Read-X-posts/blob/31e6a9936e536768d5e66e993e3b03d66db83855/PRIVACY.md) and [0.15.1](https://github.com/therealjosemaria/Read-X-posts/blob/14ae3a69e95a4ea4cc37f2e4b0138b55d410f4ea/PRIVACY.md).
 
 Read X posts retrieves one public X post you choose and reads it aloud. **When you start a new post, FxTwitter receives its post number and sees your IP address.** Your device generates and plays the speech. The developer does not operate a server that receives these requests.
 
@@ -19,7 +19,9 @@ You can paste a link into the field using the system paste command without grant
 
 **Paste** and **Paste & Play** request optional clipboard access when used. With an empty field, the play shortcut also invokes Paste & Play. Chrome can provide the entire clipboard text before the extension can tell whether it is a supported link. This can include sensitive or unrelated text. The extension does not save or transmit the raw clipboard. In manual mode it asks Chrome to remove clipboard access after each read.
 
-**Auto-fill** is off by default. Enabling it under **? → Clipboard & privacy** allows a local clipboard check on activation and once when you open an idle popup, including after playback finishes or after an error. It keeps clipboard access until you select **Paste manually** or revoke access. The extension never monitors clipboard changes in the background. Finding a link does not start a lookup.
+If the permission prompt closes the popup, the extension completes the requested action in its offscreen document after you approve. It checks the clipboard once at that point. **Paste & Play** starts loading a valid post or reuses the current audio for that post. **Paste** only fills the link field. To restore the field after a prompt, the extension may hold the validated post number in memory until the popup opens or for up to 15 seconds. Denying access or providing unrelated text starts no lookup.
+
+**Auto-fill** is off by default. Enabling it under **? → Clipboard & privacy** saves the preference after approval, even if the popup closes. It allows a local clipboard check if the popup stays open and once when you open an idle popup, including after playback finishes or after an error. It keeps clipboard access until you select **Paste manually** or revoke access. The extension never monitors clipboard changes in the background. Finding a link does not start a lookup.
 
 ## Public post lookup
 

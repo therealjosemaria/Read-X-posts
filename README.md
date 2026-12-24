@@ -7,13 +7,13 @@ Listen to a public X post in Chrome. Paste the link, press **Play**, then close 
   <img src="docs/playback.png" width="49%" alt="Dark theme with playback in progress at 1.5 times normal speed">
 </p>
 
-**Version 0.16.1** · [Build the extension](#build-from-source) to try it in Chrome. The build includes the model, voice and US English pronunciation data. [Third-party notices](THIRD_PARTY_NOTICES.md) cover the packaged components.
+**Version 0.16.2** · [Build the extension](#build-from-source) to try it in Chrome. The build includes the model, voice and US English pronunciation data. [Third-party notices](THIRD_PARTY_NOTICES.md) cover the packaged components.
 
-Paste into the link field with **⌘V** on Mac or **Ctrl+V** on Windows or Linux, then press **Play**. This works without clipboard permission. **Paste & Play** asks Chrome for optional access when needed and starts a copied link. For automatic detection on opening the idle popup, choose **? → Clipboard & privacy → Auto-fill**. Auto-fill is off by default.
+Paste into the link field with **⌘V** on Mac or **Ctrl+V** on Windows or Linux, then press **Play**. This works without clipboard permission. **Paste & Play** asks Chrome for optional clipboard access when needed. Choose **Allow** once for that request. Even if Chrome closes the popup, the player checks the clipboard for a supported link and starts preparing the post. By default, playback starts when ready. If the same post is already prepared, the player reuses its audio. For automatic detection on opening the idle popup, choose **? → Clipboard & privacy → Auto-fill**. Auto-fill is off by default.
 
 When you start a new post, FxTwitter receives the post number and sees your IP address. The extension strips handles and tracking parameters from pasted links. Speech runs locally. **Stop** clears the link and current audio. See the [privacy policy](PRIVACY.md).
 
-The two required permissions are `offscreen` for background playback and `activeTab` for temporary access to the current tab when you open the extension. Only floating subtitles use that tab access. The extension uses ordinary cross-origin requests allowed by FxTwitter, with no host permission. If the service changes its browser access policy, lookup may stop working. The extension has no history, identity or geolocation permission.
+The two required permissions are `offscreen` for background playback and `activeTab` for temporary access to the current tab when you open the extension. Only floating subtitles use that tab access. The extension uses ordinary cross-origin requests allowed by FxTwitter, without persistent host permissions. If the service changes its browser access policy, lookup may stop working. The extension has no history, identity or geolocation permission.
 
 ## Listen
 

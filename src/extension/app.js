@@ -39,7 +39,13 @@
     el(clipboardMode==='auto' ? 'autoFill' : 'manualPaste').focus();
   }
   async function chooseMode(mode) {
-    const denied=mode==='auto' && !await requestAccess(clipboardAccess);
+    let denied=false;
+    if (mode==='auto') {
+      try {
+        const result=await chrome.runtime.sendMessage({target:'readx',command:{type:'enableAutoFill'}});
+        denied=!result.autoFill;
+      } catch {denied=true;}
+    }
     if (denied) mode='manual';
     clipboardMode=mode;
     try {localStorage.setItem('readx.clipboardMode',mode);} catch {}
@@ -80,7 +86,7 @@
     try {localStorage.setItem('readx.theme',event.target.value);} catch {}
   };
   const actions=el('playActions'),options=el('pasteOptions'),choices=el('pasteActions');
-  let pasteVersion=0;
+  let pasteVersion=0,waitingForPaste=false;
   function showPasteOptions(open) {
     choices.hidden=!open;
     options.setAttribute('aria-expanded',String(open));
@@ -101,35 +107,49 @@
       el('pasteOnly').focus();
     }
   });
-  window.addEventListener('pagehide',()=>{pasteVersion++;});
+  // Ignore a late UI response on close, but let an explicit Paste & Play finish.
+  window.addEventListener('pagehide',()=>{pasteVersion++;serial++;clearTimeout(poll);});
+  function cancelPaste() {
+    if (!waitingForPaste) return;
+    waitingForPaste=false;
+    serial++;
+    chrome.runtime.sendMessage({target:'readx',command:{type:'cancelPaste'}}).catch(()=>{});
+  }
   async function paste(start) {
+    if (waitingForPaste) return;
     edited=true;
     const version=++pasteVersion;
     showPasteOptions(false);
+    if (extension) {
+      waitingForPaste=true;
+      button.disabled=true;
+      options.hidden=true;
+      message('Checking clipboard…');
+      return send(start?'pastePlay':'pasteOnly');
+    }
     let number;
     try {
-      if (extension && !await requestAccess(clipboardAccess)) throw Error('Clipboard access denied');
-      if (version!==pasteVersion) return;
-      number=extension ? await readCopiedId() : PostLink.id(await navigator.clipboard.readText());
+      number=PostLink.id(await navigator.clipboard.readText());
     } catch {
       if (version===pasteVersion) {
         message('Clipboard unavailable. Paste a link manually.',true);
         field.focus();
       }
       return;
-    } finally {await releaseClipboard();}
+    }
     if (version!==pasteVersion) return;
     if (!number) {
       message('Copy a public X post link first.',true);
       field.focus();
       return;
     }
+    if (start) {field.value=link(number);play();}
+    else fillOnly(number);
+  }
+  function fillOnly(number) {
     field.value=link(number);
-    if (start) play();
-    else {
-      field.dispatchEvent(new Event('input',{bubbles:true}));
-      button.focus();
-    }
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+    button.focus();
   }
   el('pasteOnly').onclick=()=>paste(false);
   el('pastePlay').onclick=()=>paste(true);
@@ -217,9 +237,9 @@
     state=next;
     const {mode,error,duration,position,remaining}=state;
     el('lookupNotice').hidden=mode!=='idle' && mode!=='error';
-    button.disabled=false;
+    button.disabled=waitingForPaste;
     const canPaste=['idle','error','ready','done','paused'].includes(mode);
-    options.hidden=!canPaste;
+    options.hidden=waitingForPaste || !canPaste;
     if (!canPaste) showPasteOptions(false);
     button.textContent=canPaste && !field.value.trim() ? 'Paste & Play' : labels[mode];
     if (state.rate) selectRate(state.rate);
@@ -255,22 +275,42 @@
     else if (mode==='ready') message('Audio ready · Press Play to listen');
     else message(error || '',mode==='error');
   }
-  async function send(type,value) {
+  async function send(type,value,options={}) {
+    const pasting=type==='pastePlay' || type==='pasteOnly';
+    if (waitingForPaste && !pasting) {
+      if (type==='stop' || type==='play') cancelPaste();
+      else return;
+    }
     const key=++serial;
     clearTimeout(poll);
-    const command={type,value};
-    if (type==='play') command.autoplay=autoplay.checked;
-    if (type==='play' || type==='speed' || type==='subtitles') command.speed=rate;
+    const command={type,value,...options};
+    if (pasting) command.autoFill=clipboardMode==='auto';
+    if (type==='play' || type==='pastePlay') command.autoplay=autoplay.checked;
+    if (type==='play' || type==='pastePlay' || type==='speed' || type==='subtitles') command.speed=rate;
     try {
       const result=extension ? await chrome.runtime.sendMessage({target:'readx',command}) : readxPlayer(command);
       if (key!==serial) return;
+      if (pasting) {
+        waitingForPaste=false;
+        if (result.pasteError) {
+          paint(state);
+          message(result.pasteError,true);
+          field.focus();
+          return;
+        }
+        if (result.pasteId) return fillOnly(result.pasteId);
+        if (result.id) field.value=link(result.id);
+      }
       if (result.subtitles===undefined) result.subtitles=false;
       paint(result);
       if (['loading','buffering','playing'].includes(state.mode)) {
         poll=setTimeout(()=>send('state'),state.mode==='playing'?200:500);
       }
     } catch {
-      if (key===serial) paint({mode:'error',error:'Reopen Read X posts to reconnect to the player.'});
+      if (key===serial) {
+        waitingForPaste=false;
+        paint({mode:'error',error:'Reopen Read X posts to reconnect to the player.'});
+      }
     }
   }
   function play() {
@@ -307,6 +347,7 @@
     field.dispatchEvent(new Event('input',{bubbles:true}));
   };
   field.oninput=()=>{
+    cancelPaste();
     pasteVersion++;
     edited=true;
     if (state.id || state.mode==='error') send('stop');
@@ -360,8 +401,9 @@
   }
   async function start() {
     field.focus();
-    await send('state');
+    await send('state',undefined,{opening:true});
     if (edited) return;
+    if (state.pasteId) return fillOnly(state.pasteId);
     if (state.id) {field.value=link(state.id);button.textContent=labels[state.mode];}
     fillCopiedLink();
   }

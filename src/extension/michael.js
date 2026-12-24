@@ -225,6 +225,19 @@ const readxPlayer=(()=>{
     }
   }
   function dispatch({type,value,speed,autoplay:automatic}) {
+    if (type==='enableAutoFill') {
+      // Only the preference is persisted, and only after affirmative consent.
+      try {localStorage.setItem('readx.clipboardMode','auto');return {autoFill:true};}
+      catch {return {pasteError:'Could not save Auto-fill. Paste a link manually.'};}
+    }
+    if (type==='pastePlay' || type==='pasteOnly') {
+      try {value=pasteCopiedId();}
+      catch {return {pasteError:'Clipboard unavailable. Paste a link manually.'};}
+      if (!value) return {pasteError:'Copy a public X post link first.'};
+      if (type==='pasteOnly') return {pasteId:value};
+      if (value!==id) type='play';
+      else type=['paused','ready','done'].includes(mode) ? 'resume' : 'state';
+    }
     if (rates.includes(speed)) {
       rate=speed;
       if (media) media.playbackRate=rate;

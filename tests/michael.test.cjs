@@ -6,7 +6,7 @@ const vm=require('node:vm');
 const code=fs.readFileSync(require.resolve('../src/extension/michael.js'),'utf8');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
-function setup() {
+function setup(pasteCopiedId) {
   let now=0,timeout;
   const workers=[],plays=[],requests=[],media=[],blobs=[],revoked=[];
   class Worker {
@@ -32,7 +32,7 @@ function setup() {
       revokeObjectURL(url){revoked.push(url);}},
     performance:{now:()=>now},location:{protocol:'http:'},AbortController,
     setTimeout:fn=>timeout=fn,clearTimeout:()=>{timeout=null;},
-    PostLink,StillRead:require('../src/reader-core.js')
+    pasteCopiedId,PostLink,StillRead:require('../src/reader-core.js')
   });
   return {workers,media,plays,requests,blobs,revoked,dispatch,
     state:()=>dispatch({type:'state'}),advance:ms=>{now+=ms;},
@@ -46,6 +46,36 @@ function setup() {
       return job;
     }};
 }
+
+test('Paste & Play reuses a prepared, paused or finished post and never toggles an active one',async()=>{
+  let id='123456789';
+  const r=setup(()=>id);
+  const paste=()=>r.dispatch({type:'pastePlay',speed:1.5,autoplay:false});
+  assert.equal(paste().mode,'loading');
+  assert.equal(paste().mode,'loading');
+  await tick();
+  const job=r.workers[0];
+  job.send({total:100,backend:'wasm'});
+  assert.equal(paste().mode,'buffering');
+  job.finish(100);
+  assert.equal(r.state().mode,'ready');
+  assert.equal(paste().mode,'playing');
+  assert.equal(paste().mode,'playing');
+  assert.equal(r.plays.length,1);
+  r.media[0].currentTime=32;
+  r.dispatch({type:'pause'});
+  assert.equal(paste().position,32);
+  assert.equal(r.state().mode,'playing');
+  r.media[0].onended();
+  assert.equal(paste().position,0);
+  assert.equal(r.plays.length,3);
+  assert.equal(r.requests.length,1);
+  assert.equal(r.workers.length,1);
+  id='999';
+  assert.equal(paste().mode,'loading');
+  assert.equal(r.requests.length,2);
+  assert.equal(r.state().id,'999');
+});
 
 test('new posts allow the worker to discover an eligible GPU',async()=>{
   const r=setup();
