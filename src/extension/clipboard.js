@@ -1,7 +1,28 @@
 'use strict';
+// Called only after Chrome grants clipboardRead. A permission dialog can leave
+// a toolbar popup without focus, where the async clipboard API is unavailable.
+async function readCopiedId() {
+  if (document.hasFocus()) return PostLink.id(await navigator.clipboard.readText());
+  if (!chrome.extension.getViews({type:'popup'}).includes(window)) throw Error('Popup closed');
+  let id;
+  function capture(event) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    id=PostLink.id(event.clipboardData?.getData('text/plain'));
+  }
+  document.addEventListener('paste',capture,true);
+  try {
+    document.execCommand('paste');
+    if (id===undefined) throw Error('Paste unavailable');
+    return id;
+  } finally {
+    document.removeEventListener('paste',capture,true);
+  }
+}
+
 // At most one automatic read per popup. Explicit paste actions read again. Do not read on focus changes,
 // background playback, or when the bundled page is opened as a normal tab.
-async function copiedPost() {
+async function copiedPost(justEnabled=false) {
   if (!chrome.extension.getViews({type:'popup'}).includes(window)) return;
   const events=new AbortController();
   let edited=false;
@@ -10,8 +31,8 @@ async function copiedPost() {
   }
   try {
     if (!document.hasFocus()) await new Promise(resolve=>setTimeout(resolve,80));
-    if (edited) return;
-    const id=PostLink.id(await navigator.clipboard.readText());
+    if (edited || (!justEnabled && !document.hasFocus())) return;
+    const id=await readCopiedId();
     if (!edited && id) return id;
   } catch {
     // Clipboard permission is optional for manual paste.

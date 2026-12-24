@@ -1,33 +1,35 @@
 # Read X posts privacy policy
 
-This policy covers the Read X posts Chrome extension, version 0.15.1.
+This policy covers Read X posts 0.16.0. [Version 0.15.1 has its own policy](https://github.com/therealjosemaria/Read-X-posts/blob/14ae3a69e95a4ea4cc37f2e4b0138b55d410f4ea/PRIVACY.md).
 
-The extension retrieves one public X post over the internet and reads it aloud. Your browser prepares pronunciations and generates speech on your device using the dictionaries, models and voice files included with the extension.
+Read X posts retrieves the public X post you choose and reads it aloud. **When you start a new post, FxTwitter receives the post number and sees your IP address.** Speech generation and playback run on your device. The developer does not operate a server that receives your requests.
 
-## Your clipboard and links
+## Links and clipboard
 
-Manual paste is the default. Opening the popup does not read your clipboard unless you have enabled **Auto-fill** under **? → Clipboard & privacy**. Updates keep your saved choice.
+You can paste a link into the field using the system paste command without granting the extension permission to read the clipboard. The extension validates pasted text locally. It keeps a link built from the post number and discards the account handle, tracking parameters and any Markdown label. It ignores unrelated pasted text. If you type a link, the field can display the original until you start it or close the popup.
 
-- In manual mode, paste into the link field yourself or choose a paste action.
-- With auto-fill, opening the toolbar popup while idle, after a completed post or after an error can read the current clipboard text once. The extension checks it locally for a supported post link. It never monitors clipboard changes in the background.
-- In either mode, **Paste** and **Paste & Play** read the current clipboard on request. When the field is empty, the main play action also works as Paste & Play, including its keyboard shortcut.
+**Paste** and **Paste & Play** request optional clipboard access when used. With an empty field, the play shortcut also invokes Paste & Play. The browser can provide the entire clipboard text, including personal information, before the extension can determine whether it is a supported link. The extension checks that text locally and does not transmit the raw clipboard. In manual mode it requests removal of clipboard access after a read.
 
-The extension ignores unrelated clipboard text. Finding a link does not start a network request. You choose when to start a post.
+**Auto-fill** is off by default. Enabling it under **? → Clipboard & privacy** allows a clipboard check when you enable it and once per popup opening when idle, after playback finishes or after an error. It keeps clipboard access for future openings until you select **Paste manually** or revoke access. It never monitors clipboard changes in the background. Finding a link does not start a lookup.
 
-## What leaves your device
+## Public post lookup
 
-Starting a new post sends its numeric identifier over HTTPS to [FxTwitter, also called FxEmbed](https://docs.fxembed.com/api/introduction/), an independent service that returns the public post and any available article text. The request goes to api.fxtwitter.com and may be retried on a second path at that same host. An identifier can reveal which post you chose. Like other web services, FxTwitter receives your network address and ordinary request metadata. Its own handling and retention practices apply.
+The extension makes an HTTPS request to [FxTwitter, also called FxEmbed](https://docs.fxembed.com/api/introduction/), at api.fxtwitter.com. It may retry on a second path at the same host. The post number identifies the public content you chose. The service also receives ordinary network metadata, including the IP address used for the connection and browser request headers. The extension excludes cookies and the referring page. It does not request device location, look up your IP address, infer your location or access Chrome's browsing history.
 
-The extension excludes cookies, the referring page, the original link's tracking parameters and unrelated clipboard contents from the lookup. It does not send post text or generated audio to a speech provider. It has no analytics or advertising and does not sell user data. It does not require access to your X account, messages or browsing history.
+The response can include public author details and other post metadata. The extension checks the requested post and uses the available post or article text for speech and captions. Public text may itself contain names or other personal information. The extension does not create profiles, fetch the author's account separately or send text or audio to a speech provider.
+
+FxTwitter is independent. Its [privacy FAQ](https://docs.fxembed.com/guide/faq/) describes anonymous service statistics and error diagnostics that can include URLs, headers or post IDs. Its own retention practices apply. Stopping playback cannot undo a request already sent.
 
 ## Playback and subtitles
 
-The player temporarily holds the current post, captions and audio in memory so playback can continue after the popup closes. **Stop** releases the current playback data. The link can still appear in the input until you clear or close it. Starting another post replaces the current playback session.
+The extension uses an offscreen document for local speech generation and background playback. It holds the selected post ID, text needed for speech and captions, and audio in memory for the current session, including replay. **Stop** clears the link in the popup and releases current playback data. Starting another post replaces the current session.
 
-Subtitles are optional. If you enable them, the extension can display caption text over the current eligible web page when the popup closes. The overlay displays plain text and does not read page content. Anyone looking at the screen can see it. Click the floating text or turn subtitles off to dismiss it.
+Enabling **Subtitles** requests optional temporary tab access and permission to insert a packaged caption script. Chrome may expose tab details such as a title and URL. The extension uses the tab ID to place the captions and does not save or transmit tab details or read page content. Anyone looking at your screen can see the captions. Turning subtitles off or clicking the floating text requests removal of these permissions.
 
-## Preferences and contact
+## Storage and limited use
 
-The extension saves your clipboard choice, theme and automatic playback setting in local extension storage. It does not keep a reading history. Removing the extension clears its local preferences. This does not remove data that an independent service may already have received.
+The extension saves only the clipboard mode, theme and automatic playback preference locally. Chrome manages permission grants separately. The extension keeps no reading history. Removing the extension clears its local preferences.
+
+Read X posts uses and transfers user data only to retrieve and read the post you choose, including associated playback controls and captions. Our use and transfer of user data, including information received through Google APIs, adheres to the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/limited-use), including its Limited Use requirements. The extension has no advertising or analytics, does not sell user data, and does not use it for credit or lending decisions.
 
 For general privacy questions, [open a GitHub issue](https://github.com/therealjosemaria/Read-X-posts/issues). Issues are public. Please leave out personal information, private links, clipboard contents and screenshots of other tabs.

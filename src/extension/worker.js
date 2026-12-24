@@ -2,9 +2,12 @@
 // The popup can close as soon as Play is pressed. Keep the worker, audio and
 // current post in one offscreen document across popup and service worker lifetimes.
 async function dispatch(command) {
+  if (command.type==='subtitles' && command.value===false) {
+    try {await chrome.permissions.remove({permissions:['activeTab','scripting']});} catch {}
+  }
   const contexts=await chrome.runtime.getContexts({contextTypes:['OFFSCREEN_DOCUMENT']});
   if (!contexts.length) {
-    if (command.type!=='play' && command.type!=='subtitles') return {mode:'idle'};
+    if (command.type!=='play' && !(command.type==='subtitles' && command.value)) return {mode:'idle'};
     await chrome.offscreen.createDocument({
       url:'player.html', reasons:['WORKERS','BLOBS','AUDIO_PLAYBACK'],
       justification:'Run the local Kokoro worker, assemble an in-memory audio file and play it after the popup closes.'

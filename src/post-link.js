@@ -93,7 +93,8 @@ const PostLink = (() => {
       if (signal.aborted) throw new Failure('cancel','Cancelled.');
       try { return await get(number,route,signal); }
       catch (e) {
-        if (signal.aborted || ['cancel','limit'].includes(e.code)) throw e;
+        // Do not send a second request for a definitive answer from the service.
+        if (signal.aborted || ['cancel','limit','unavailable','empty'].includes(e.code)) throw e;
         if (first) {
           // Retain a specific content error if the other route merely failed to connect.
           if (['incomplete','empty'].includes(first.code)) throw first;

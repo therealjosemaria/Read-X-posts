@@ -6,16 +6,30 @@ const src=file=>fs.readFileSync(require.resolve('../src/extension/'+file),'utf8'
 const link='https://x.com/example/status/123456789?s=20';
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
-async function setup(t,{clipboard=()=>link,popup=true,state={mode:'idle'},storage=new Map([['readx.clipboardMode','auto']])}={}) {
+async function setup(t,{clipboard=()=>link,popup=true,state={mode:'idle'},storage=new Map([['readx.clipboardMode','auto']]),allow=true}={}) {
   const dom=new JSDOM(src('reader.html'),{url:'chrome-extension://readx/reader.html',runScripts:'outside-only'});
   const w=dom.window,doc=w.document;
   t.after(()=>w.close());
   const calls=[],commands=[];
+  const requests=[],removed=[],grants=new Set(allow && storage instanceof Map && storage.get('readx.clipboardMode')==='auto'?['clipboardRead']:[]);
   let reads=0;
   doc.hasFocus=()=>true;
   // jsdom does not provide storage for chrome-extension origins.
   Object.defineProperty(w,"localStorage",{value:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)}});
   w.chrome={
+    permissions:{
+      async contains({permissions}){return permissions.every(p=>grants.has(p));},
+      async request({permissions}){
+        requests.push([...permissions]);
+        if (allow) for (const p of permissions) grants.add(p);
+        return allow;
+      },
+      async remove({permissions}){
+        removed.push([...permissions]);
+        for (const p of permissions) grants.delete(p);
+        return true;
+      }
+    },
     extension:{getViews:({type})=>popup && type==='popup'?[w]:[]},
     runtime:{sendMessage:async ({command})=>{
       calls.push(command.type);
@@ -32,7 +46,7 @@ async function setup(t,{clipboard=()=>link,popup=true,state={mode:'idle'},storag
   w.PostLink=require('../src/post-link.js');
   w.eval(src('clipboard.js')+'\n'+src('app.js'));
   await tick();
-  return {w,doc,calls,commands,reads:()=>reads,field:doc.querySelector('#link')};
+  return {w,doc,calls,commands,requests,removed,grants,reads:()=>reads,field:doc.querySelector('#link')};
 }
 test('toolbar popup reads once, strips tracking and waits for Play',async t=>{
   const p=await setup(t);
@@ -404,4 +418,91 @@ test('auto-fill is opt-in, persists and can be turned off under help',async t=>{
   assert.equal(storage.get('readx.clipboardMode'),'manual');
   assert.equal(reopened.reads(),1);
   assert.equal((await setup(t,{storage})).reads(),0);
+});
+
+test('only background audio is required and post requests have no privileged host access',()=>{
+  const manifest=JSON.parse(src('manifest.json'));
+  assert.deepEqual(manifest.permissions,['offscreen']);
+  assert.deepEqual(manifest.optional_permissions.sort(),['activeTab','clipboardRead','scripting']);
+  for (const key of ['host_permissions','optional_host_permissions','content_scripts']) assert.ok(!(key in manifest));
+  assert.equal(manifest.content_security_policy.extension_pages.match(/connect-src [^;]*/)[0],
+    "connect-src 'self' https://api.fxtwitter.com/2/status/ https://api.fxtwitter.com/i/status/");
+});
+
+function pasteEvent(p,value) {
+  const event=new p.w.Event('paste',{bubbles:true,cancelable:true});
+  Object.defineProperty(event,'clipboardData',{value:{getData:type=>type==='text/plain'?value:''}});
+  assert.equal(p.field.dispatchEvent(event),false);
+}
+
+test('native paste accepts just the post, discards unrelated data and never asks for permission',async t=>{
+  const storage=new Map();
+  const p=await setup(t,{storage,allow:false});
+  assert.equal(p.doc.getElementById('lookupNotice').hidden,false);
+  assert.match(p.doc.getElementById('lookupNotice').textContent,/FxTwitter.*post ID.*IP/i);
+  pasteEvent(p,'personal text');
+  assert.equal(p.field.value,'');
+  pasteEvent(p,'[Some private label]('+link+')');
+  assert.equal(p.field.value,'https://x.com/i/status/123456789');
+  assert.deepEqual(p.calls,['state']);
+  p.doc.getElementById('listen').click();
+  await tick();
+  assert.equal(p.commands.at(-1).value,'123456789');
+  assert.deepEqual(p.requests,[]);
+  assert.equal(p.reads(),0);
+  assert.equal(storage.size,0);
+  assert.doesNotMatch(JSON.stringify(p.commands),/example|private|s=20/);
+});
+
+test('declining clipboard permission does not read anything or start a lookup',async t=>{
+  const storage=new Map(),p=await setup(t,{storage,allow:false});
+  await p.doc.getElementById('listen').onclick();
+  assert.match(p.doc.getElementById('status').textContent,/manually/);
+  openSettings(p);
+  await p.doc.getElementById('autoFill').onclick();
+  assert.equal(storage.get('readx.clipboardMode'),'manual');
+  assert.deepEqual(p.requests,[['clipboardRead'],['clipboardRead']]);
+  assert.equal(p.reads(),0);
+  assert.deepEqual(p.calls,['state']);
+});
+
+test('one-off clipboard access is released for valid, invalid and inaccessible data',async t=>{
+  for (const clipboard of [()=>link,()=>'unrelated',()=>{throw Error('denied');}]) {
+    const p=await setup(t,{storage:new Map(),clipboard});
+    await p.doc.getElementById('pasteOnly').onclick();
+    assert.deepEqual(p.requests,[['clipboardRead']]);
+    assert.deepEqual(p.removed,[['clipboardRead']]);
+    assert.equal(p.grants.size,0);
+    assert.equal(p.reads(),1);
+    assert.deepEqual(p.calls,['state']);
+  }
+});
+
+test('a popup that lost focus to the permission prompt can still paste once after consent',async t=>{
+  const p=await setup(t,{storage:new Map()});
+  p.doc.hasFocus=()=>false;
+  p.doc.execCommand=command=>{assert.equal(command,'paste');pasteEvent(p,link);return true;};
+  await p.doc.getElementById('listen').onclick();
+  assert.deepEqual(p.calls,['state','play']);
+  assert.equal(p.field.value,'https://x.com/i/status/123456789');
+  assert.equal(p.grants.size,0);
+  pasteEvent(p,'https://x.com/example/status/555');
+  assert.equal(p.field.value,'https://x.com/i/status/555');
+});
+
+test('revoked clipboard access never triggers a permission prompt on open',async t=>{
+  const p=await setup(t,{allow:false});
+  assert.equal(p.reads(),0);
+  assert.deepEqual(p.requests,[]);
+  assert.equal(p.field.value,'');
+});
+
+test('Stop drops the current post link, and only clicking subtitles asks for access to a tab',async t=>{
+  const p=await setup(t,{storage:new Map(),state:{mode:'paused',id:'123',position:3,duration:10}});
+  p.doc.getElementById('stop').click();
+  await tick();
+  assert.equal(p.field.value,'');
+  assert.deepEqual(p.requests,[]);
+  await p.doc.getElementById('subtitles').onclick();
+  assert.deepEqual(p.requests,[['activeTab','scripting']]);
 });

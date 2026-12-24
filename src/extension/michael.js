@@ -64,6 +64,7 @@ const readxPlayer=(()=>{
           if (overlay===port && action==='dismiss') {
             subtitles=false;
             closeOverlay();
+            chrome.runtime.sendMessage({target:'readx',command:{type:'subtitles',value:false}}).catch(()=>{});
           }
         });
         port.onDisconnect.addListener(()=>{if (overlay===port) overlay=null;});
@@ -250,7 +251,7 @@ const readxPlayer=(()=>{
       }
     }
     updateOverlay();
-    return {mode,id,rate,error,duration,backend,autoplay,subtitles,caption:caption(),position:media?.currentTime || 0,
+    return {mode,id,rate,error,duration,backend,autoplay,subtitles,caption:subtitles ? caption() : '',position:media?.currentTime || 0,
       prepared:total ? Math.floor(100*completed/total) : 0,
       remaining:due ? Math.max(0,Math.ceil((due-performance.now())/1000)) : null};
   }

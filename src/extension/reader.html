@@ -10,8 +10,8 @@
 <body>
 <section id="privacy" aria-labelledby="privacyHeading" hidden>
   <h2 id="privacyHeading">Clipboard &amp; privacy</h2>
-  <p>Manual paste reads your clipboard only when you paste. Auto-fill also checks for a post link once when you open the idle popup.</p>
-  <p>Play sends the post number to FxTwitter to fetch the text. Speech stays on this device.</p>
+  <p>Paste into the field without granting clipboard access. Paste &amp; Play checks your clipboard on request. Auto-fill checks once when enabled and when you open the idle popup.</p>
+  <p>Only the post number is used for lookup. FxTwitter also sees your IP address. Audio stays on this device.</p>
   <div><button id="manualPaste" type="button">Paste manually</button><button id="autoFill" type="button">Auto-fill</button></div>
 </section>
 <main>
@@ -26,7 +26,7 @@
   <div class="entry">
     <input id="link" type="search" aria-label="X post link" inputmode="url" placeholder="Paste an X post link" maxlength="8192" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
     <div id="playActions">
-      <button id="listen" disabled>Play</button>
+      <button id="listen" aria-describedby="lookupNotice" disabled>Play</button>
       <button id="pasteOptions" title="Paste options" aria-label="Paste options" aria-expanded="false" aria-controls="pasteActions" hidden>
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
       </button>
@@ -36,6 +36,7 @@
       </div>
     </div>
   </div>
+  <div id="lookupNotice">On Play, FxTwitter sees the post ID and your IP address.</div>
   <div id="caption" dir="auto" hidden></div>
   <div id="subtitleNote" hidden>Floating text is unavailable on this page.</div>
   <div id="status" role="status"></div>

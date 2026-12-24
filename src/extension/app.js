@@ -13,6 +13,19 @@
   const theme=el('theme');
   const autoplay=el('autoplay');
   const privacy=el('privacy'),settings=el('privacySettings');
+  const clipboardAccess={permissions:['clipboardRead']};
+  const captionAccess={permissions:['activeTab','scripting']};
+  async function requestAccess(access) {
+    try {return await chrome.permissions.request(access);} catch {return false;}
+  }
+  async function hasAccess(access) {
+    try {return await chrome.permissions.contains(access);} catch {return false;}
+  }
+  async function releaseClipboard() {
+    if (extension && clipboardMode==='manual') {
+      try {await chrome.permissions.remove(clipboardAccess);} catch {}
+    }
+  }
   let clipboardMode='manual',checkedClipboard=false;
   try {
     if (localStorage.getItem('readx.clipboardMode')==='auto') clipboardMode='auto';
@@ -25,12 +38,17 @@
     el('autoFill').setAttribute('aria-pressed',String(clipboardMode==='auto'));
     el(clipboardMode==='auto' ? 'autoFill' : 'manualPaste').focus();
   }
-  function chooseMode(mode) {
+  async function chooseMode(mode) {
+    const denied=mode==='auto' && !await requestAccess(clipboardAccess);
+    if (denied) mode='manual';
     clipboardMode=mode;
     try {localStorage.setItem('readx.clipboardMode',mode);} catch {}
     privacy.hidden=true;
     field.focus();
-    if (!button.disabled) fillCopiedLink();
+    if (mode==='manual') {
+      if (denied) message('Clipboard access unavailable. Paste a link manually.',true);
+      await releaseClipboard();
+    } else if (!button.disabled) fillCopiedLink(true);
   }
   el('manualPaste').onclick=()=>chooseMode('manual');
   el('autoFill').onclick=()=>chooseMode('auto');
@@ -90,14 +108,16 @@
     showPasteOptions(false);
     let number;
     try {
-      number=PostLink.id(await navigator.clipboard.readText());
+      if (extension && !await requestAccess(clipboardAccess)) throw Error('Clipboard access denied');
+      if (version!==pasteVersion) return;
+      number=extension ? await readCopiedId() : PostLink.id(await navigator.clipboard.readText());
     } catch {
       if (version===pasteVersion) {
         message('Clipboard unavailable. Paste a link manually.',true);
         field.focus();
       }
       return;
-    }
+    } finally {await releaseClipboard();}
     if (version!==pasteVersion) return;
     if (!number) {
       message('Copy a public X post link first.',true);
@@ -157,11 +177,16 @@
   async function attachOverlay() {
     const port=popupPort=chrome.runtime.connect({name:'readx-popup'});
     try {
-      const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
+      if (!await hasAccess(captionAccess)) throw Error('No caption access');
       if (popupPort!==port) return;
-      await chrome.scripting.executeScript({target:{tabId:tab.id},files:['overlay.js']});
+      const [{id:tabId}]=await chrome.tabs.query({active:true,currentWindow:true});
+      if (popupPort!==port) return;
+      await chrome.scripting.executeScript({target:{tabId},files:['overlay.js']});
     } catch {
-      if (popupPort===port) el('subtitleNote').hidden=false;
+      if (popupPort===port) {
+        el('subtitleNote').textContent='Popup subtitles on. Reopen from the toolbar on a regular webpage to float them.';
+        el('subtitleNote').hidden=false;
+      }
     }
   }
   function showSubtitles(next) {
@@ -178,7 +203,12 @@
       popupPort=null;
     }
   }
-  el('subtitles').onclick=()=>send('subtitles',!state.subtitles);
+  el('subtitles').onclick=async()=>{
+    const enable=!state.subtitles;
+    // Only a user click may request tab access. Inline captions also work without it.
+    if (extension && enable) await requestAccess(captionAccess);
+    return send('subtitles',enable);
+  };
   function showPosition(position,duration) {
     bar.style.setProperty('--played',bar.value/10+'%');
     el('position').textContent=clock(position);
@@ -189,6 +219,7 @@
     if (next.subtitles!==undefined) showSubtitles(next);
     state=next;
     const {mode,error,duration,position,remaining}=state;
+    el('lookupNotice').hidden=mode!=='idle' && mode!=='error';
     button.disabled=false;
     const canPaste=['idle','error','ready','done','paused'].includes(mode);
     options.hidden=!canPaste;
@@ -251,6 +282,7 @@
     pasteVersion++;
     edited=true;
     const number=PostLink.id(field.value);
+    if (number) field.value=link(number);
     if (number && number===state.id) {
       if (state.mode==='playing') return send('pause');
       if (state.mode==='loading'||state.mode==='buffering') return send('stop');
@@ -265,7 +297,18 @@
     send('play',number);
   }
   button.onclick=play;
-  el('stop').onclick=()=>{pasteVersion++;send('stop');};
+  el('stop').onclick=()=>{pasteVersion++;field.value='';send('stop');};
+  // Native paste needs no extension permission. Keep only a canonical link,
+  // never the clipboard's raw text, account handle or tracking parameters.
+  field.onpaste=event=>{
+    event.preventDefault();
+    pasteVersion++;
+    edited=true;
+    const number=PostLink.id(event.clipboardData?.getData('text/plain'));
+    if (!number) return message('Paste a public X post link.',true);
+    field.value=link(number);
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+  };
   field.oninput=()=>{
     pasteVersion++;
     edited=true;
@@ -305,11 +348,12 @@
     e.preventDefault();
     if (!e.repeat) changeSpeed(speeds[speeds.findIndex(item=>+item.value===rate)+step]);
   });
-  async function fillCopiedLink() {
+  async function fillCopiedLink(justEnabled=false) {
     if (!extension || !privacy.hidden || clipboardMode!=='auto' || checkedClipboard || edited) return;
     if (!['idle','done','error'].includes(state.mode)) return;
     checkedClipboard=true;
-    const copied=await copiedPost();
+    if (!await hasAccess(clipboardAccess) || edited || !privacy.hidden || clipboardMode!=='auto') return;
+    const copied=await copiedPost(justEnabled);
     if (copied && !edited && privacy.hidden && clipboardMode==='auto' && copied!==state.id) {
       field.value=link(copied);
       if (state.id || state.mode==='error') send('stop');
