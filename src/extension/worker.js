@@ -17,31 +17,52 @@ async function dispatch(command) {
   if (clipboardActions.has(command.type) && pasteJob?.cancelled) return {pasteError:'Paste cancelled.'};
   return chrome.runtime.sendMessage({target:'player',command});
 }
-// Chrome only has room for a few characters. Keep the full estimate on hover.
-function badgeFor({mode,remaining}) {
-  if (mode==='loading') return ['…','Read X posts · Loading post…'];
-  if (mode!=='buffering') return ['','Read X posts'];
-  if (remaining==null) return ['…','Read X posts · Estimating time…'];
-  if (remaining<=0) return ['…','Read X posts · Finishing audio…'];
-  const clock=Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0');
-  const text=remaining<60 ? remaining+'s' : remaining<600 ? clock :
-    remaining<=999*60 ? Math.ceil(remaining/60)+'m' : Math.ceil(remaining/3600)+'h';
-  return [text,'Read X posts · About '+clock+' left'];
+const amber={background:'#ffb400',foreground:'#181204'};
+const blue={background:'#086bb5',foreground:'#ffffff'};
+const clearBadge={text:'',title:'Read X posts'};
+
+// Keep the badge within four characters. Hover shows the full time and phase.
+function countdown(seconds,phase,colors) {
+  const clock=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+  const text=seconds<60 ? seconds+'s' : seconds<600 ? clock :
+    seconds<=999*60 ? Math.ceil(seconds/60)+'m' : Math.ceil(seconds/3600)+'h';
+  return {text,title:'Read X posts · '+phase+' · '+clock+' left',colors};
+}
+function badgeFor({mode,remaining,duration,position,rate=1}) {
+  if (mode==='loading') return {text:'…',title:'Read X posts · Loading post…',colors:amber};
+  if (mode==='buffering') {
+    if (!Number.isFinite(remaining)) return {text:'…',title:'Read X posts · Estimating time…',colors:amber};
+    if (remaining<=0) return {text:'…',title:'Read X posts · Finishing audio…',colors:amber};
+    return countdown(Math.ceil(remaining),'Preparing',amber);
+  }
+  if (mode==='playing' || mode==='paused') {
+    // The media clock is measured at 1×. Recalculate on every sample so a
+    // seek, a speed change or a delayed timer cannot cause drift.
+    const seconds=Math.ceil((duration-position)/rate);
+    if (Number.isFinite(seconds) && seconds>0) {
+      return countdown(seconds,mode==='paused'?'Paused':'Playing',blue);
+    }
+  }
+  return clearBadge;
 }
 
-let pending=Promise.resolve(),timer,lastTitle;
+let pending=Promise.resolve(),timer,lastBadge;
 function updateBadge(state) {
-  const [text,title]=badgeFor(state);
+  const badge=badgeFor(state);
+  const {text,title,colors}=badge;
   clearTimeout(timer);
-  // The popup polls independently. When closed, sample the same player clock
-  // once a second, and stop polling as soon as preparation ends.
-  if (text) timer=setTimeout(()=>enqueue({type:'state'}),1000);
-  if (title===lastTitle) return;
-  lastTitle=title;
-  Promise.all([
-    chrome.action.setBadgeText({text}),
-    chrome.action.setTitle({title})
-  ]).catch(()=>{lastTitle=undefined;});
+  // The popup polls independently. A paused badge stays put without polling.
+  if (text && state.mode!=='paused') timer=setTimeout(()=>enqueue({type:'state'}),1000);
+  if (title===lastBadge?.title) return;
+  const changes=[];
+  if (colors && colors!==lastBadge?.colors) {
+    changes.push(chrome.action.setBadgeBackgroundColor({color:colors.background}),
+      chrome.action.setBadgeTextColor({color:colors.foreground}));
+  }
+  if (text!==lastBadge?.text) changes.push(chrome.action.setBadgeText({text}));
+  changes.push(chrome.action.setTitle({title}));
+  lastBadge=badge;
+  Promise.all(changes).catch(()=>{if (lastBadge===badge) lastBadge=undefined;});
 }
 
 function enqueue(command,reply) {
@@ -120,7 +141,5 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   return true;
 });
 
-chrome.action.setBadgeBackgroundColor({color:'#0879bd'});
-chrome.action.setBadgeTextColor({color:'#ffffff'});
 // Reconnect after a service worker restart without creating a new player.
 enqueue({type:'state'});

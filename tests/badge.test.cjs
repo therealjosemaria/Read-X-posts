@@ -8,13 +8,14 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
 async function setup(initial) {
   let listener,state=initial,callback,created=0;
-  const badge=[],titles=[],commands=[],removed=[];
+  const badge=[],titles=[],commands=[],removed=[],backgrounds=[],foregrounds=[];
   const chrome={
     permissions:{async remove({permissions}){removed.push([...permissions]);return true;}},
     action:{
       async setBadgeText({text}){badge.push(text);},
       async setTitle({title}){titles.push(title);},
-      async setBadgeBackgroundColor(){},async setBadgeTextColor(){}
+      async setBadgeBackgroundColor({color}){backgrounds.push(color);},
+      async setBadgeTextColor({color}){foregrounds.push(color);}
     },
     runtime:{
       id:'readx',
@@ -25,6 +26,10 @@ async function setup(initial) {
         commands.push(command.type);
         if (command.type==='play') state={mode:'loading'};
         if (command.type==='stop') state={mode:'idle'};
+        if (command.type==='pause') state={...state,mode:'paused'};
+        if (command.type==='resume') state={...state,mode:'playing',position:state.mode==='done'?0:state.position};
+        if (command.type==='speed') state={...state,rate:command.speed};
+        if (command.type==='seek') state={...state,position:command.value*state.duration};
         if (state instanceof Error) throw state;
         return state;
       }
@@ -37,8 +42,8 @@ async function setup(initial) {
   });
   await tick();
   return {
-    badge,titles,commands,removed,created:()=>created,polling:()=>!!callback,
-    send:(type,value)=>new Promise(resolve=>listener({target:'readx',command:{type,value}},{id:'readx'},resolve)),
+    badge,titles,commands,removed,backgrounds,foregrounds,created:()=>created,polling:()=>!!callback,
+    send:(type,value)=>new Promise(resolve=>listener({target:'readx',command:{type,value,speed:type==='speed'?value:undefined}},{id:'readx'},resolve)),
     async poll(next){state=next;assert.ok(callback);callback();await tick();}
   };
 }
@@ -59,12 +64,15 @@ test('toolbar follows the player estimate without a popup and clears when ready'
   assert.equal((await r.send('play')).mode,'loading');
   assert.equal(r.created(),1);
   assert.equal(r.badge.at(-1),'…');
+  assert.equal(r.backgrounds.at(-1),'#ffb400');
+  assert.equal(r.foregrounds.at(-1),'#181204');
   for(const [remaining,text] of [[null,'…'],[720,'12m'],[600,'10m'],[599,'9:59'],
     [76,'1:16'],[75,'1:15'],[60,'1:00'],[59,'59s'],[1,'1s'],[0,'…'],[4,'4s']]){
     await r.poll({mode:'buffering',remaining,id:'123456789',caption:'Private content'});
     assert.equal(r.badge.at(-1),text);
-    if (remaining===76) assert.equal(r.titles.at(-1),'Read X posts · About 1:16 left');
+    if (remaining===76) assert.equal(r.titles.at(-1),'Read X posts · Preparing · 1:16 left');
   }
+  assert.equal(r.backgrounds.length,1);
   assert.doesNotMatch(r.titles.join(' '),/123456789|Private content/);
   await r.poll({mode:'ready',remaining:0});
   assert.equal(r.badge.at(-1),'');
@@ -82,7 +90,7 @@ test('worker restart restores the badge and cancellation stops all timer reads',
   assert.equal(r.created(),0);
 });
 
-test('playback, errors and a closed player each clear the badge without creating a player',async()=>{
+test('an unavailable duration, errors and a closed player clear the badge without creating a player',async()=>{
   for (const next of [{mode:'playing'},{mode:'error'},undefined,Error('No receiver')]) {
     const r=await setup({mode:'buffering',remaining:55});
     await r.poll(next);
@@ -91,4 +99,69 @@ test('playback, errors and a closed player each clear the badge without creating
     assert.equal(r.polling(),false);
     assert.equal(r.created(),0);
   }
+});
+
+test('identical seconds switch from amber to blue on playback and ignore the old estimate',async()=>{
+  const r=await setup({mode:'buffering',remaining:42});
+  const playing={mode:'playing',position:38,duration:80,rate:1,remaining:0,id:'123456789',caption:'Private content'};
+  await r.poll(playing);
+  assert.deepEqual(r.backgrounds,['#ffb400','#086bb5']);
+  assert.deepEqual(r.foregrounds,['#181204','#ffffff']);
+  assert.equal(r.badge.at(-1),'42s');
+  assert.equal(r.titles.at(-1),'Read X posts · Playing · 0:42 left');
+  await r.poll({...playing,position:41.3});
+  assert.equal(r.badge.at(-1),'39s');
+  await r.poll({...playing,position:79.93});
+  assert.equal(r.badge.at(-1),'1s');
+  assert.equal(r.backgrounds.length,2);
+  assert.doesNotMatch(r.titles.join(' '),/123456789|Private content/);
+  await r.poll({...playing,mode:'done',position:80});
+  assert.equal(r.badge.at(-1),'');
+  assert.equal(r.titles.at(-1),'Read X posts');
+  assert.equal(r.polling(),false);
+  await r.send('resume');
+  assert.equal(r.badge.at(-1),'1:20');
+  assert.equal(r.polling(),true);
+  await r.send('stop');
+  assert.equal(r.badge.at(-1),'');
+  assert.equal(r.polling(),false);
+});
+
+test('playback time follows speed and seeks, freezes on pause and resumes from the player clock',async()=>{
+  const r=await setup({mode:'playing',duration:240,position:60,rate:1});
+  assert.equal(r.backgrounds.at(-1),'#086bb5');
+  assert.equal(r.badge.at(-1),'3:00');
+  for (const [rate,text] of [[1.25,'2:24'],[1.5,'2:00'],[2,'1:30']]) {
+    await r.send('speed',rate);
+    assert.equal(r.badge.at(-1),text);
+  }
+  await r.send('seek',0.75);
+  assert.equal(r.badge.at(-1),'30s');
+  await r.send('pause');
+  assert.equal(r.badge.at(-1),'30s');
+  assert.equal(r.titles.at(-1),'Read X posts · Paused · 0:30 left');
+  assert.equal(r.polling(),false);
+  await r.send('seek',0.5);
+  await r.send('speed',1.5);
+  assert.equal(r.badge.at(-1),'1:20');
+  assert.equal(r.polling(),false);
+  await r.send('resume');
+  assert.equal(r.polling(),true);
+  await r.poll({mode:'playing',duration:240,position:126,rate:1.5});
+  assert.equal(r.badge.at(-1),'1:16');
+  await r.send('play');
+  assert.equal(r.badge.at(-1),'…');
+  assert.equal(r.backgrounds.at(-1),'#ffb400');
+});
+
+test('long playback stays compact and clears at the end even before the ended event',async()=>{
+  const r=await setup({mode:'playing',duration:1804,position:0,rate:2});
+  assert.equal(r.badge.at(-1),'16m');
+  assert.equal(r.titles.at(-1),'Read X posts · Playing · 15:02 left');
+  await r.poll({mode:'playing',duration:1804,position:606,rate:2});
+  assert.equal(r.badge.at(-1),'9:59');
+  await r.poll({mode:'playing',duration:1804,position:1804,rate:2});
+  assert.equal(r.badge.at(-1),'');
+  assert.ok(r.badge.every(text=>text.length<=4));
+  assert.equal(r.polling(),false);
 });

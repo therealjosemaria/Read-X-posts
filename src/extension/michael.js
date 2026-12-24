@@ -99,7 +99,7 @@ const readxPlayer=(()=>{
     clearTimeout(watchdog);
     worker?.terminate();
     if (media) {
-      media.onended=media.onerror=media.ontimeupdate=media.onseeked=null;
+      media.onplaying=media.onended=media.onerror=media.ontimeupdate=media.onseeked=null;
       media.pause();
       URL.revokeObjectURL(media.src);
     }
@@ -115,6 +115,14 @@ const readxPlayer=(()=>{
     clear();
     mode='error';
     error=message;
+    refreshBadge();
+  }
+  // Catch transitions between one-second samples, especially for short posts.
+  // Ask for a fresh state so a late event cannot restore a previous countdown.
+  function refreshBadge() {
+    if (location.protocol==='chrome-extension:') {
+      chrome.runtime.sendMessage({target:'readx',command:{type:'state'}}).catch(()=>{});
+    }
   }
   function resume() {
     const audio=media;
@@ -126,6 +134,7 @@ const readxPlayer=(()=>{
       if (media===audio && mode==='playing' && audio.paused) {
         mode='paused';
         error='Audio ready. Press Resume to listen.';
+        refreshBadge();
       }
     });
   }
@@ -196,11 +205,12 @@ const readxPlayer=(()=>{
         audio.preservesPitch=true;
         audio.defaultPlaybackRate=rate;
         audio.ontimeupdate=audio.onseeked=updateOverlay;
-        audio.onended=()=>{if (media===audio) {mode='done';updateOverlay();}};
+        audio.onplaying=()=>{if (media===audio) refreshBadge();};
+        audio.onended=()=>{if (media===audio) {mode='done';updateOverlay();refreshBadge();}};
         audio.onerror=()=>{if (media===audio) fail('Chrome could not play the prepared audio.');};
         audio.src=URL.createObjectURL(blob);
         if (autoplay) resume();
-        else mode='ready';
+        else {mode='ready';refreshBadge();}
         updateOverlay();
       } catch {
         fail('Could not assemble the audio. Please retry.');

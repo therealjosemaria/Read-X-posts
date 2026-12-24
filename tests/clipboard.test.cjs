@@ -190,6 +190,7 @@ test('Read X posts uses the same casing in Chrome, the popup and the toolbar',as
   const {doc}=await setup(t);
   const manifest=JSON.parse(src('manifest.json'));
   assert.equal(manifest.name,'Read X posts');
+  assert.ok(manifest.description.length>0 && manifest.description.length<=132);
   assert.equal(manifest.action.default_title,manifest.name);
   assert.equal(doc.title,manifest.name);
   assert.equal(doc.getElementById('brand').getAttribute('aria-label'),manifest.name);

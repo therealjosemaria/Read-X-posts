@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
   "name": "Read X posts",
-  "version": "0.16.2",
+  "version": "0.16.3",
   "minimum_chrome_version": "116",
   "cross_origin_opener_policy": {"value": "same-origin"},
   "cross_origin_embedder_policy": {"value": "require-corp"},
-  "description": "Listen to public X posts with on-device speech. Paste a link or enable clipboard auto-fill, then press Play.",
+  "description": "Paste a link to hear a public X post read aloud. We use temporary access to your tab only for floating subtitles.",
   "permissions": ["offscreen", "activeTab"],
   "optional_permissions": ["clipboardRead", "scripting"],
   "icons": {

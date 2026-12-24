@@ -1,6 +1,6 @@
 # Read X posts privacy policy
 
-This policy covers Read X posts 0.16.2. Previous versions have separate policies for [0.16.1](https://github.com/therealjosemaria/Read-X-posts/blob/87958501c5d50cf2d4091ce298d658573d3f2536/PRIVACY.md), [0.16.0](https://github.com/therealjosemaria/Read-X-posts/blob/31e6a9936e536768d5e66e993e3b03d66db83855/PRIVACY.md) and [0.15.1](https://github.com/therealjosemaria/Read-X-posts/blob/14ae3a69e95a4ea4cc37f2e4b0138b55d410f4ea/PRIVACY.md).
+This policy covers Read X posts 0.16.2 and 0.16.3. Previous versions have separate policies for [0.16.1](https://github.com/therealjosemaria/Read-X-posts/blob/87958501c5d50cf2d4091ce298d658573d3f2536/PRIVACY.md), [0.16.0](https://github.com/therealjosemaria/Read-X-posts/blob/31e6a9936e536768d5e66e993e3b03d66db83855/PRIVACY.md) and [0.15.1](https://github.com/therealjosemaria/Read-X-posts/blob/14ae3a69e95a4ea4cc37f2e4b0138b55d410f4ea/PRIVACY.md).
 
 Read X posts retrieves one public X post you choose and reads it aloud. **When you start a new post, FxTwitter receives its post number and sees your IP address.** Your device generates and plays the speech. The developer does not operate a server that receives these requests.
 
@@ -33,11 +33,11 @@ FxTwitter is independent. Its [API documentation](https://docs.fxembed.com/api/i
 
 ## Playback and subtitles
 
-An offscreen document runs local speech generation and background playback. It holds the selected post number, text needed for speech and captions, and generated audio in memory for the current session, including replay. **Stop** clears the link in the popup and releases current playback data. Starting another post replaces the current session.
+An offscreen document runs local speech generation and background playback. It holds the selected post number, text needed for speech and captions, and generated audio in memory for the current session, including replay. **Stop** clears the link in the popup and releases current playback data. Starting another post replaces the current session. The toolbar countdown and its tooltip show timing and playback status without displaying the link or post text.
 
 When you open the extension from the toolbar, Chrome grants [temporary access to the current tab](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab), even with subtitles off. Chrome ends that access when the tab closes or goes to another origin. It can continue across pages on the same origin.
 
-Only floating subtitles use this access. Enabling **Subtitles** requests the optional scripting permission. If granted, the extension queries the active tab and uses its numeric tab ID to insert its own caption script. Chrome can include other details such as the title, URL and icon in the result. The extension ignores these details and does not save or transmit them. The script displays the current phrase without reading the underlying page. Anyone looking at your screen can see it. Turning subtitles off or clicking the floating text dismisses it and asks Chrome to remove scripting permission. If scripting is declined or restricted, captions remain available in the popup.
+Only floating subtitles use this access. Enabling **Subtitles** requests the optional scripting permission. If granted, the extension queries the active tab and uses its numeric tab ID to insert its own caption script. Chrome can include other details such as the title, URL and icon in the result. The extension ignores these details and does not save or transmit them. The script adds a temporary subtitle over the page, updates the phrase as you listen and removes it when dismissed. It does not read the page’s text, change form entries or edit your X account. Anyone looking at your screen can see it. Turning subtitles off or clicking the floating text dismisses it and asks Chrome to remove scripting permission. If scripting is declined or restricted, captions remain available in the popup.
 
 ## Storage and limited use
 
