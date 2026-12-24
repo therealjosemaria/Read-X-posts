@@ -7,20 +7,20 @@ Listen to a public X post in Chrome. Paste the link, press **Play**, then close 
   <img src="docs/playback.png" width="49%" alt="Dark theme with playback in progress at 1.5 times normal speed">
 </p>
 
-**Version 0.16.0** · [Build the extension](#build-from-source) to try it in Chrome. The build includes the model, voice and US English pronunciation data. [Third-party notices](THIRD_PARTY_NOTICES.md) cover the packaged components.
+**Version 0.16.1** · [Build the extension](#build-from-source) to try it in Chrome. The build includes the model, voice and US English pronunciation data. [Third-party notices](THIRD_PARTY_NOTICES.md) cover the packaged components.
 
 Paste into the link field with **⌘V** on Mac or **Ctrl+V** on Windows or Linux, then press **Play**. This works without clipboard permission. **Paste & Play** asks Chrome for optional access when needed and starts a copied link. For automatic detection on opening the idle popup, choose **? → Clipboard & privacy → Auto-fill**. Auto-fill is off by default.
 
 When you start a new post, FxTwitter receives the post number and sees your IP address. The extension strips handles and tracking parameters from pasted links. Speech runs locally. **Stop** clears the link and current audio. See the [privacy policy](PRIVACY.md).
 
-The only required extension permission is `offscreen` for background playback. The extension uses ordinary cross-origin requests allowed by FxTwitter, with no host permission. If the service changes its browser access policy, lookup may stop working. The extension has no history, identity or geolocation permission.
+The two required permissions are `offscreen` for background playback and `activeTab` for temporary access to the current tab when you open the extension. Only floating subtitles use that tab access. The extension uses ordinary cross-origin requests allowed by FxTwitter, with no host permission. If the service changes its browser access policy, lookup may stop working. The extension has no history, identity or geolocation permission.
 
 ## Listen
 
 - **Paste & Play** starts a copied link. **Play** uses the link already in the field.
 - The progress bar shows preparation, then lets you seek anywhere in the audio. Pin **Read X posts** to see an estimated countdown in the toolbar.
 - Use **Space** to play or pause. **Shift + >** speeds up and **Shift + <** slows down, one step at a time from 1× through 1.25× and 1.5× to 2×.
-- Enable **Subtitles** to follow along. Chrome may need you to reopen the popup once from the toolbar before captions can float over a supported page. Turning subtitles off or clicking the floating text releases the optional tab and scripting permissions.
+- Enable **Subtitles** and close the popup to float the current phrase on a supported page. Chrome can ask for optional scripting permission. Turn subtitles off or click the floating text to dismiss it and release scripting access. Restricted pages support popup captions only.
 - Use the switch to start automatically after preparation or wait for Play. Choose a theme under **?**.
 
 The text comes from an independent service. Some deleted, private or truncated posts and articles are unavailable. The extension reads one post at a time and skips replies and linked threads. English works best. Preparation time depends on post length and hardware. The extension checks supported graphics hardware and falls back to the processor when necessary.

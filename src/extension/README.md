@@ -1,4 +1,4 @@
-# Read X posts 0.16.0
+# Read X posts 0.16.1
 
 Open chrome://extensions, enable Developer mode and choose Load unpacked. Select this folder containing manifest.json. To update an existing copy, replace its files and click Reload on the **Read X posts** card.
 
@@ -6,7 +6,7 @@ Paste into the link field with **⌘V** on Mac or **Ctrl+V** on Windows or Linux
 
 When you start a new post, FxTwitter receives the post number and sees your IP address. The extension strips handles and tracking parameters from pasted links. Speech runs locally. **Stop** clears the link and current audio. See the [privacy policy](PRIVACY.md).
 
-The only required extension permission is `offscreen` for background playback. The extension uses ordinary cross-origin requests allowed by FxTwitter, with no host permission. If the service changes its browser access policy, lookup may stop working. The extension has no history, identity or geolocation permission.
+The two required permissions are `offscreen` for background playback and `activeTab` for temporary access to the current tab when you open the extension. Only floating subtitles use that tab access. The extension uses ordinary cross-origin requests allowed by FxTwitter, with no host permission. If the service changes its browser access policy, lookup may stop working. The extension has no history, identity or geolocation permission.
 
 With an empty field, **Paste & Play** reads the current clipboard and starts a valid post. With a link already in the field, **Play** uses that link. Open the arrow beside the button to choose **Paste** (fill only) or **Paste & Play** (replace and start). Invalid clipboard text leaves the field unchanged.
 
@@ -28,4 +28,4 @@ Misaki.js prepares US English pronunciations and ONNX Runtime Web generates spee
 
 ## Privacy
 
-The extension requests clipboard access only for its paste buttons, the corresponding keyboard action or Auto-fill. In manual mode it releases that access after reading. Enabling subtitles requests optional tab and scripting access for floating captions. If needed, reopen from the toolbar on a regular webpage to activate floating text. Turn subtitles off or click the floating text to release access.
+The extension requests clipboard access only for its paste buttons, the corresponding keyboard action or Auto-fill. In manual mode it releases that access after reading. Enable **Subtitles** on a regular webpage and allow optional scripting if prompted. Close the popup to float the current phrase. Turn subtitles off or click the floating text to dismiss it and release scripting access. If you decline or use a restricted page, you can still follow captions in the popup.

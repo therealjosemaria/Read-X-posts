@@ -14,7 +14,7 @@
   const autoplay=el('autoplay');
   const privacy=el('privacy'),settings=el('privacySettings');
   const clipboardAccess={permissions:['clipboardRead']};
-  const captionAccess={permissions:['activeTab','scripting']};
+  const captionAccess={permissions:['scripting']};
   async function requestAccess(access) {
     try {return await chrome.permissions.request(access);} catch {return false;}
   }
@@ -183,10 +183,7 @@
       if (popupPort!==port) return;
       await chrome.scripting.executeScript({target:{tabId},files:['overlay.js']});
     } catch {
-      if (popupPort===port) {
-        el('subtitleNote').textContent='Popup subtitles on. Reopen from the toolbar on a regular webpage to float them.';
-        el('subtitleNote').hidden=false;
-      }
+      if (popupPort===port) el('subtitleNote').hidden=false;
     }
   }
   function showSubtitles(next) {
@@ -205,7 +202,7 @@
   }
   el('subtitles').onclick=async()=>{
     const enable=!state.subtitles;
-    // Only a user click may request tab access. Inline captions also work without it.
+    // The toolbar click grants activeTab. Request scripting only for floating captions.
     if (extension && enable) await requestAccess(captionAccess);
     return send('subtitles',enable);
   };

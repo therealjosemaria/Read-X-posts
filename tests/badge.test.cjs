@@ -8,8 +8,9 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
 async function setup(initial) {
   let listener,state=initial,callback,created=0;
-  const badge=[],titles=[],commands=[];
+  const badge=[],titles=[],commands=[],removed=[];
   const chrome={
+    permissions:{async remove({permissions}){removed.push([...permissions]);return true;}},
     action:{
       async setBadgeText({text}){badge.push(text);},
       async setTitle({title}){titles.push(title);},
@@ -36,11 +37,20 @@ async function setup(initial) {
   });
   await tick();
   return {
-    badge,titles,commands,created:()=>created,polling:()=>!!callback,
-    send:type=>new Promise(resolve=>listener({target:'readx',command:{type}},{id:'readx'},resolve)),
+    badge,titles,commands,removed,created:()=>created,polling:()=>!!callback,
+    send:(type,value)=>new Promise(resolve=>listener({target:'readx',command:{type,value}},{id:'readx'},resolve)),
     async poll(next){state=next;assert.ok(callback);callback();await tick();}
   };
 }
+
+test('dismissing subtitles releases only the optional scripting permission',async()=>{
+  const r=await setup({mode:'playing'});
+  await r.send('subtitles',true);
+  assert.deepEqual(r.removed,[]);
+  await r.send('subtitles',false);
+  assert.deepEqual(r.removed,[['scripting']]);
+  assert.deepEqual(r.commands,['state','subtitles','subtitles']);
+});
 
 test('toolbar follows the player estimate without a popup and clears when ready',async()=>{
   const r=await setup();

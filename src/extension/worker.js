@@ -3,7 +3,7 @@
 // current post in one offscreen document across popup and service worker lifetimes.
 async function dispatch(command) {
   if (command.type==='subtitles' && command.value===false) {
-    try {await chrome.permissions.remove({permissions:['activeTab','scripting']});} catch {}
+    try {await chrome.permissions.remove({permissions:['scripting']});} catch {}
   }
   const contexts=await chrome.runtime.getContexts({contextTypes:['OFFSCREEN_DOCUMENT']});
   if (!contexts.length) {

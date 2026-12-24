@@ -10,7 +10,7 @@ async function setup(t,{clipboard=()=>link,popup=true,state={mode:'idle'},storag
   const dom=new JSDOM(src('reader.html'),{url:'chrome-extension://readx/reader.html',runScripts:'outside-only'});
   const w=dom.window,doc=w.document;
   t.after(()=>w.close());
-  const calls=[],commands=[];
+  const calls=[],commands=[],queries=[],injections=[];
   const requests=[],removed=[],grants=new Set(allow && storage instanceof Map && storage.get('readx.clipboardMode')==='auto'?['clipboardRead']:[]);
   let reads=0;
   doc.hasFocus=()=>true;
@@ -31,10 +31,13 @@ async function setup(t,{clipboard=()=>link,popup=true,state={mode:'idle'},storag
       }
     },
     extension:{getViews:({type})=>popup && type==='popup'?[w]:[]},
-    runtime:{sendMessage:async ({command})=>{
+    tabs:{async query(query){queries.push({...query});return [{id:42}];}},
+    scripting:{async executeScript(options){injections.push(structuredClone(options));}},
+    runtime:{connect:()=>({disconnect(){}}),sendMessage:async ({command})=>{
       calls.push(command.type);
       commands.push(command);
       if (command.type==='autoplay') state={...state,autoplay:command.value};
+      if (command.type==='subtitles') state={...state,subtitles:command.value,caption:command.value?'A phrase':''};
       if (command.type==='play') state={mode:'loading',id:command.value};
       if (command.type==='pause') state={...state,mode:'paused'};
       if (command.type==='resume') state={...state,mode:'playing'};
@@ -46,7 +49,7 @@ async function setup(t,{clipboard=()=>link,popup=true,state={mode:'idle'},storag
   w.PostLink=require('../src/post-link.js');
   w.eval(src('clipboard.js')+'\n'+src('app.js'));
   await tick();
-  return {w,doc,calls,commands,requests,removed,grants,reads:()=>reads,field:doc.querySelector('#link')};
+  return {w,doc,calls,commands,requests,removed,grants,queries,injections,reads:()=>reads,field:doc.querySelector('#link')};
 }
 test('toolbar popup reads once, strips tracking and waits for Play',async t=>{
   const p=await setup(t);
@@ -420,10 +423,10 @@ test('auto-fill is opt-in, persists and can be turned off under help',async t=>{
   assert.equal((await setup(t,{storage})).reads(),0);
 });
 
-test('only background audio is required and post requests have no privileged host access',()=>{
+test('the toolbar grants activeTab, with optional scripting and no persistent host access',()=>{
   const manifest=JSON.parse(src('manifest.json'));
-  assert.deepEqual(manifest.permissions,['offscreen']);
-  assert.deepEqual(manifest.optional_permissions.sort(),['activeTab','clipboardRead','scripting']);
+  assert.deepEqual(manifest.permissions.sort(),['activeTab','offscreen']);
+  assert.deepEqual(manifest.optional_permissions.sort(),['clipboardRead','scripting']);
   for (const key of ['host_permissions','optional_host_permissions','content_scripts']) assert.ok(!(key in manifest));
   assert.equal(manifest.content_security_policy.extension_pages.match(/connect-src [^;]*/)[0],
     "connect-src 'self' https://api.fxtwitter.com/2/status/ https://api.fxtwitter.com/i/status/");
@@ -497,12 +500,44 @@ test('revoked clipboard access never triggers a permission prompt on open',async
   assert.equal(p.field.value,'');
 });
 
-test('Stop drops the current post link, and only clicking subtitles asks for access to a tab',async t=>{
+test('Stop drops the current post link without looking at the active tab',async t=>{
   const p=await setup(t,{storage:new Map(),state:{mode:'paused',id:'123',position:3,duration:10}});
   p.doc.getElementById('stop').click();
   await tick();
   assert.equal(p.field.value,'');
   assert.deepEqual(p.requests,[]);
-  await p.doc.getElementById('subtitles').onclick();
-  assert.deepEqual(p.requests,[['activeTab','scripting']]);
+  assert.deepEqual(p.queries,[]);
+});
+
+test('the first Subtitles click adds the caption script to just the active tab',async t=>{
+  const p=await setup(t,{storage:new Map(),state:{mode:'playing',id:'123',position:3,duration:10}});
+  assert.deepEqual(p.queries,[]);
+  assert.deepEqual(p.requests,[]);
+  const toggle=p.doc.getElementById('subtitles');
+  await toggle.onclick();
+  await tick();
+  assert.deepEqual(p.requests,[['scripting']]);
+  assert.deepEqual(p.queries,[{active:true,currentWindow:true}]);
+  assert.deepEqual(p.injections,[{target:{tabId:42},files:['overlay.js']}]);
+  assert.equal(p.doc.getElementById('subtitleNote').hidden,true);
+  await toggle.onclick();
+  assert.equal(p.doc.getElementById('caption').hidden,true);
+  assert.equal(p.injections.length,1);
+});
+
+test('declining scripting or using a restricted page preserves inline captions',async t=>{
+  for (const allow of [false,true]) {
+    const p=await setup(t,{allow,storage:new Map(),state:{mode:'playing',id:'123',position:3,duration:10}});
+    p.w.chrome.scripting.executeScript=async()=>{throw Error('Restricted page');};
+    const toggle=p.doc.getElementById('subtitles');
+    await toggle.onclick();
+    await tick();
+    assert.equal(p.queries.length,allow?1:0);
+    assert.equal(p.doc.getElementById('caption').hidden,false);
+    assert.equal(p.doc.getElementById('caption').textContent,'A phrase');
+    assert.equal(p.doc.getElementById('subtitleNote').hidden,false);
+    assert.doesNotMatch(p.doc.getElementById('subtitleNote').textContent,/reopen/i);
+    await toggle.onclick();
+    assert.equal(p.doc.getElementById('subtitleNote').hidden,true);
+  }
 });
