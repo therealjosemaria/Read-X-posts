@@ -19,8 +19,6 @@ for name in misaki:
     files.append("misaki/" + name)
 manifest = json.loads((dist / "Read-X-posts/manifest.json").read_text())
 files += sorted(set(manifest["icons"].values()) | set(manifest["action"]["default_icon"].values()))
-files += [f"icons/{rate}x-{size}.png" for rate in ("1", "1.2", "1.5", "2")
-          for size in manifest["action"]["default_icon"]]
 files += ["LICENSE", "PRIVACY.md", "THIRD_PARTY_NOTICES.md"]
 
 # Keep the unpacked extension and both release archives on the same allowlist.

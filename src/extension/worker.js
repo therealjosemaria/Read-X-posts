@@ -21,6 +21,7 @@ async function dispatch(command) {
   return chrome.runtime.sendMessage({target:'player',command});
 }
 
+const blue='#1d9bf0';
 const amber={background:'#ffb400',foreground:'#181204'};
 const monochrome={background:'#000000',foreground:'#ffffff'};
 const red={background:'#b91c36',foreground:'#ffffff'};
@@ -54,28 +55,24 @@ function badgeFor({mode,remaining,duration,position,rate=1,id}) {
   return clearBadge;
 }
 
-function rateIcon(rate) {
-  const icons=chrome.runtime.getManifest().action.default_icon;
-  if (!rate) return icons;
-  return Object.fromEntries(Object.keys(icons).map(size=>[size,'icons/'+rate+'x-'+size+'.png']));
+function logoPaths() {
+  return chrome.runtime.getManifest().action.default_icon;
 }
 
-// Decode only packaged assets, once per speed. Never fetch on each tick.
-const artwork=new Map();
-async function loadArtwork(rate) {
-  if (artwork.has(rate)) return artwork.get(rate);
-  const images=await Promise.all(Object.entries(rateIcon(rate)).map(async ([size,path])=>{
+// Decode the original artwork only for turns to and from the idle logo.
+let logoPixels;
+async function loadLogo() {
+  if (logoPixels) return logoPixels;
+  const images=await Promise.all(Object.entries(logoPaths()).map(async ([size,path])=>{
     const file=await fetch(chrome.runtime.getURL(path));
-    return [Number(size),await createImageBitmap(await file.blob())];
+    return [size,await createImageBitmap(await file.blob())];
   }));
-  const bySize=Object.fromEntries(images);
-  artwork.set(rate,bySize);
-  return bySize;
+  return logoPixels=renderFace(Object.fromEntries(images));
 }
 
 function renderFace(images,draw) {
   const imageData={};
-  for (const key of Object.keys(rateIcon())) {
+  for (const key of Object.keys(logoPaths())) {
     const size=Number(key);
     const ctx=new OffscreenCanvas(size,size).getContext('2d');
     if (images) ctx.drawImage(images[size],0,0);
@@ -86,19 +83,7 @@ function renderFace(images,draw) {
   return imageData;
 }
 
-// At standard density, bitmap digits avoid fractional strokes. Give
-// short labels wider digits and keep a narrower set for minute clocks.
-const clockDigits={
-  0:[7,5,5,5,5,5,7],1:[2,6,2,2,2,2,7],2:[7,1,1,7,4,4,7],3:[7,1,1,7,1,1,7],4:[5,5,5,7,1,1,1],
-  5:[7,4,4,7,1,1,7],6:[7,4,4,7,5,5,7],7:[7,1,1,2,2,4,4],8:[7,5,5,7,5,5,7],9:[7,5,5,7,1,1,7],
-  ':':[0,1,0,0,1,0,0],m:[0,0,7,7,5,5,5],h:[4,4,7,5,5,5,5]
-};
-const wideDigits={
-  0:[6,9,9,9,9,9,6],1:[2,6,2,2,2,2,7],2:[6,9,1,2,4,8,15],3:[14,1,1,6,1,1,14],4:[2,6,10,10,15,2,2],
-  5:[15,8,8,14,1,1,14],6:[7,8,8,14,9,9,6],7:[15,1,2,2,4,4,4],8:[6,9,9,6,9,9,6],9:[6,9,9,7,1,1,14],
-  s:[0,0,7,8,6,1,14],m:[0,0,15,13,13,9,9],h:[8,8,14,9,9,9,9]
-};
-function drawClock(ctx,size,{text,colors}) {
+function drawLabel(ctx,{text,colors}) {
   if (!text) {
     ctx.fillStyle=monochrome.background;
     ctx.fillRect(0,0,16,16);
@@ -111,32 +96,13 @@ function drawClock(ctx,size,{text,colors}) {
     ctx.fill();
     return;
   }
-  const preparing=colors===amber;
   ctx.fillStyle=colors.background;
-  ctx.fillRect(0,preparing?0:7,16,preparing?16:9);
+  ctx.fillRect(0,0,16,16);
   ctx.fillStyle=colors.foreground;
-  if (preparing || size!==16) {
-    // Limit the width independently of the height so seconds and longer
-    // minute labels stay inside the same square without shrinking short times.
-    const estimateHeight=text.length<=2 ? 14 : text.length===3 ? 13 : 11;
-    const height=preparing ? estimateHeight : 11.2;
-    ctx.font='bold '+height+'px Arial, sans-serif';
-    ctx.textAlign='center';
-    ctx.fillText(text,8,preparing?8+height*.345:15.5,15.35);
-    return;
-  }
-  const wide=text.length<=3;
-  const digits=wide?wideDigits:clockDigits;
-  const cols=wide?4:3;
-  const width=text.length*(cols+1)-1-(text.includes(':')?cols-1:0);
-  let x=Math.floor((16-width)/2);
-  for (const ch of text) {
-    const columns=ch===':'?1:cols;
-    digits[ch].forEach((bits,y)=>{
-      for (let i=0;i<columns;i++) if (bits & (1<<i)) ctx.fillRect(x+columns-1-i,8+y,1,1);
-    });
-    x+=columns+1;
-  }
+  // Speed and time use the same cap height. Fit longer labels horizontally.
+  ctx.font='bold 13px Arial, sans-serif';
+  ctx.textAlign='center';
+  ctx.fillText(text,8,12.5,15.35);
 }
 
 const ringFrames=[];
@@ -146,7 +112,7 @@ function ringFrame(index) {
     ctx.fillStyle=monochrome.background;
     ctx.fillRect(0,0,16,16);
     ctx.lineWidth=2.6;
-    ctx.strokeStyle='#1d9bf0';
+    ctx.strokeStyle=blue;
     ctx.lineCap='round';
     ctx.beginPath();
     ctx.arc(8,8,5.9,start,start+Math.PI*1.55);
@@ -154,29 +120,76 @@ function ringFrame(index) {
   });
 }
 
-const directions={ring:'down',estimate:'right',playback:'left',idle:'up'};
-let face,motion,spinner;
+const directions=['left','right','up','down'];
+let lastDirection;
+function nextDirection() {
+  const choices=directions.filter(direction=>direction!==lastDirection);
+  lastDirection=choices[Math.floor(Math.random()*choices.length)];
+  return lastDirection;
+}
+
+// The underlying face stays current even while a speed is visible.
+let face,motion,spinner,reveal;
 function stopEffects() {
   clearInterval(motion);
   clearInterval(spinner);
-  motion=spinner=undefined;
+  if (reveal) clearTimeout(reveal.timeout);
+  motion=spinner=reveal=undefined;
+}
+function visiblePixels() {
+  return reveal?.pixels ?? face?.pixels;
 }
 function displayFace() {
-  return chrome.action.setIcon(face.kind==='idle' ? {path:rateIcon()} : {imageData:face.pixels});
+  return chrome.action.setIcon(face.kind==='idle' ? {path:logoPaths()} : {imageData:visiblePixels()});
 }
 
-async function showFace(kind,rate,badge) {
+// Read the live destination every frame. Seeks and clock ticks never have
+// to wait for a turn, nor can the last frame replace a newer countdown.
+function turn(from,duration,complete) {
+  const direction=nextDirection();
+  const started=performance.now();
+  const interval=motion=setInterval(()=>{
+    if (motion!==interval) return;
+    const progress=(performance.now()-started)/duration;
+    if (progress>=1) {
+      clearInterval(interval);
+      motion=undefined;
+      displayFace().catch(()=>{});
+      complete?.();
+      return;
+    }
+    const imageData=ToolbarCube.turn(from,visiblePixels(),direction,progress);
+    chrome.action.setIcon({imageData}).catch(()=>{});
+  },32);
+}
+
+function showSpeed(from,rate) {
+  const label={text:rate+'x',colors:{background:monochrome.background,foreground:blue}};
+  const pixels=renderFace(null,ctx=>drawLabel(ctx,label));
+  const current=reveal={pixels};
+  turn(from,224,()=>{
+    current.timeout=setTimeout(()=>{
+      if (reveal!==current) return;
+      reveal=undefined;
+      turn(pixels,224);
+    },400);
+  });
+}
+
+async function showFace(kind,rate,badge,samePost,seek) {
   const previous=face;
+  const from=visiblePixels();
   const changing=previous?.kind!==kind;
-  if (changing) stopEffects();
+  const speedChanged=previous && samePost && rate && lastBadge?.rate && rate!==lastBadge.rate;
+  if (changing || speedChanged || seek || !samePost || (reveal && !rate)) stopEffects();
   const rotate=previous && changing && badge.colors!==red;
   const pixels=kind==='ring' ? ringFrame(0) :
-    kind==='idle' ? null : renderFace(rate ? await loadArtwork(rate) : null,
-      (ctx,size)=>drawClock(ctx,size,badge));
-  if (rotate && previous.kind==='idle') previous.pixels=renderFace(await loadArtwork());
+    kind==='idle' ? null : renderFace(null,ctx=>drawLabel(ctx,badge));
   face={kind,pixels};
-  if (rotate && kind==='idle') face.pixels=renderFace(await loadArtwork());
-  if (kind==='ring' && changing) {
+  if (seek && from) return turn(from,224);
+  if (speedChanged) return showSpeed(from,rate);
+  if (rotate && kind==='idle') face.pixels=await loadLogo();
+  if (kind==='ring' && (changing || !samePost)) {
     let index=0;
     const interval=spinner=setInterval(()=>{
       if (spinner!==interval) return;
@@ -184,29 +197,15 @@ async function showFace(kind,rate,badge) {
       if (!motion) displayFace().catch(()=>{});
     },80);
   }
-  // Never hold up the player's command queue for a turn. Read the live
-  // destination each frame so a speed change or tick cannot get lost.
-  if (!rotate) {
-    if (!motion) await displayFace();
-    return;
+  if (rotate) {
+    turn(previous.kind==='idle' ? await loadLogo() : from,320);
+  } else if (!motion && !reveal) {
+    await displayFace();
   }
-  const started=performance.now();
-  const interval=motion=setInterval(()=>{
-    if (motion!==interval) return;
-    const progress=(performance.now()-started)/320;
-    if (progress>=1) {
-      clearInterval(interval);
-      motion=undefined;
-      displayFace().catch(()=>{});
-      return;
-    }
-    const imageData=ToolbarCube.turn(previous.pixels,face.pixels,directions[kind],progress);
-    chrome.action.setIcon({imageData}).catch(()=>{});
-  },32);
 }
 
 let pending=Promise.resolve(),timer,lastBadge;
-async function updateBadge(state) {
+async function updateBadge(state,speedChange,commandType) {
   const badge=badgeFor(state);
   const {colors,spin}=badge;
   const rate=colors===monochrome ?
@@ -216,19 +215,34 @@ async function updateBadge(state) {
   if ((spin || badge.text) && state.mode!=='paused' && state.mode!=='error') {
     timer=setTimeout(()=>enqueue({type:'state'}),1000);
   }
-  if (title===lastBadge?.title) return;
+  const samePost=lastBadge?.id===state.id;
+  // A committed popup range change gets one turn. Arrow keys send 'skip'
+  // and keep the current face, just like ordinary playback ticks.
+  const seek=commandType==='seek' && samePost && rate && lastBadge?.rate &&
+    state.position!==lastBadge.position;
+  if (!seek && samePost && title===lastBadge?.title) {
+    lastBadge.position=state.position;
+    // On a cold start, the initial read may race ahead of the shortcut's
+    // refresh message. Only honor a real step matching the restored clock.
+    if (lastBadge.restored && rate && face && speedChange?.to===rate &&
+        rates.includes(speedChange.from) && speedChange.from!==rate) {
+      lastBadge.restored=false;
+      showSpeed(face.pixels,rate);
+    }
+    return;
+  }
   const kind=spin?'ring':colors===amber?'estimate':(rate || state.mode==='ready')?'playback':'idle';
   let nativeText=colors===red ? '!' : '';
   try {
-    if (kind!==face?.kind || rate!==lastBadge?.rate || badge.text!==lastBadge?.text) {
-      await showFace(kind,rate,badge);
+    if (seek || !samePost || kind!==face?.kind || rate!==lastBadge?.rate || badge.text!==lastBadge?.text) {
+      await showFace(kind,rate,badge,samePost,seek);
     }
   } catch {
     // Keep controls and the native clock available if canvas or decoding fails.
     stopEffects();
     face=undefined;
     nativeText=badge.text;
-    await chrome.action.setIcon({path:rateIcon(rate)}).catch(()=>{});
+    await chrome.action.setIcon({path:logoPaths()}).catch(()=>{});
   }
   const changes=[chrome.action.setTitle({title})];
   if (nativeText && (colors!==lastBadge?.colors || !lastBadge?.nativeText)) {
@@ -236,7 +250,7 @@ async function updateBadge(state) {
       chrome.action.setBadgeTextColor({color:colors.foreground}));
   }
   if (nativeText!==lastBadge?.nativeText) changes.push(chrome.action.setBadgeText({text:nativeText}));
-  const shown=lastBadge={...badge,title,rate,nativeText};
+  const shown=lastBadge={...badge,title,rate,nativeText,id:state.id,position:state.position,restored:!lastBadge};
   await Promise.all(changes).catch(()=>{if (lastBadge===shown) lastBadge=undefined;});
 }
 
@@ -256,7 +270,7 @@ function updateFeed({feedSource,id,mode}) {
   }
 }
 
-function enqueue(command,reply) {
+function enqueue(command,reply,speedChange) {
   // Serialize state reads, controls and icon changes so that a slow response
   // for one post cannot overwrite a more recent selection or Stop.
   pending=pending.then(()=>dispatch(command)).catch(()=>null).then(async result=>{
@@ -264,7 +278,7 @@ function enqueue(command,reply) {
     const {feedSource,...state}=result || {mode:'error',error:'Could not connect to the player. Reopen Read X posts and try again.'};
     if (state.mode) {
       updateFeed({feedSource,id:state.id,mode:state.mode});
-      await updateBadge(state);
+      await updateBadge(state,speedChange,command.type);
     }
     reply?.(state);
   });
@@ -289,7 +303,7 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   }
   if (sender.url===chrome.runtime.getURL('player.html')) {
     if (type==='refresh') {
-      enqueue({type:'state'},()=>reply(true));
+      enqueue({type:'state'},()=>reply(true),message.command.speedChange);
       return true;
     }
     if (type==='overlay' || type==='speedKeys') {

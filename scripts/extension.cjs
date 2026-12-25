@@ -21,7 +21,7 @@ const html=fs.readFileSync(path.join(src,'extension/reader.html'),'utf8')
 fs.writeFileSync(path.join(out,'reader.html'),html);
 const manifest=JSON.parse(fs.readFileSync(path.join(out,'manifest.json'),'utf8'));
 fs.mkdirSync(path.join(out,'icons'),{recursive:true});
-const {logoSvg,speedSvg}=require('./toolbar-icons.cjs');
+const {logoSvg}=require('./toolbar-icons.cjs');
 function renderIcon(width) {
   return new Resvg(logoSvg(mark,width),{fitTo:{mode:'width',value:width}}).render().asPng();
 }
@@ -30,10 +30,11 @@ for (const [size,file] of Object.entries({...manifest.icons,...manifest.action.d
 }
 fs.writeFileSync(path.join(out,'../Read-X-posts-icon.png'),renderIcon(512));
 
+// Remove only the static speed labels left by earlier builds. Speed and
+// time now use the same drawing code in the service worker.
 for (const rate of ['1','1.2','1.5','2']) {
   for (const size of Object.keys(manifest.action.default_icon)) {
-    const icon=new Resvg(speedSvg(rate,Number(size)),{fitTo:{mode:'width',value:Number(size)}});
-    fs.writeFileSync(path.join(out,'icons',rate+'x-'+size+'.png'),icon.render().asPng());
+    fs.rmSync(path.join(out,'icons',rate+'x-'+size+'.png'),{force:true});
   }
 }
 for (const file of ['src/extension/synthesis.js','src/extension/michael.js','src/extension/acceleration.mjs',

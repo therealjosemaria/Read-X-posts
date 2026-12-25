@@ -448,14 +448,26 @@ test('Stop clears the timeline and inline caption, leaving the idle guide',async
   assert.deepEqual(p.queries,[]);
 });
 
+test('the idle hint uses the same accessible speaker as the X Home control',async t=>{
+  const {doc}=await setup(t);
+  const hint=doc.getElementById('homeHint');
+  const icon=hint.querySelector('svg[role="img"][aria-label="the speaker"]');
+  assert.ok(icon);
+  assert.equal(icon.previousSibling.textContent,'On X Home, click ');
+  assert.equal(icon.nextSibling.textContent,' to listen.');
+  assert.equal(hint.querySelector('button, a'),null);
+  const feed=fs.readFileSync(require.resolve('../src/extension/feed.js'),'utf8');
+  assert.ok(feed.includes(icon.querySelector('path').getAttribute('d')));
+});
+
 test('only confirmed X Home receives a refresh warning, even when Chrome withholds the active address',async t=>{
   for (const [url,response,expected,probed] of [
-    ['https://x.com/home',true,/beside Share/,true],
+    ['https://x.com/home',true,/^On X Home, click\s+to listen\.$/,true],
     ['https://x.com/home','no-speakers',/No supported posts/,true],
     ['https://x.com/?timeline',null,/Refresh X Home/,true],
-    ['https://x.com/messages',null,/beside Share/,false],
-    ['https://example.org/',null,/beside Share/,false],
-    [undefined,null,/beside Share/,true],
+    ['https://x.com/messages',null,/^On X Home, click\s+to listen\.$/,false],
+    ['https://example.org/',null,/^On X Home, click\s+to listen\.$/,false],
+    [undefined,null,/^On X Home, click\s+to listen\.$/,true],
     [undefined,'no-speakers',/No supported posts/,true]
   ]) {
     const probes=[];
@@ -467,6 +479,7 @@ test('only confirmed X Home receives a refresh warning, even when Chrome withhol
     const hint=p.doc.getElementById('homeHint');
     assert.equal(hint.hidden,false);
     assert.match(hint.textContent,expected);
+    assert.equal(!!hint.querySelector("svg"),hint.textContent.startsWith("On X Home,"));
     assert.deepEqual(probes,probed?[[42,{target:'readx-home'},{frameId:0}]]:[]);
     assert.deepEqual(p.queries,[{active:true,currentWindow:true}]);
     assert.deepEqual(p.requests,[]);

@@ -115,6 +115,8 @@ test('only the selected top frame changes playback speed one step at a time, inc
     keys.receive(1);
     assert.equal(audio.playbackRate,expected);
   }
+  assert.deepEqual(r.messages.filter(m=>m.command.speedChange).map(m=>m.command.speedChange),
+    [{from:1,to:1.2},{from:1.2,to:1.5},{from:1.5,to:2}]);
   const popup=r.popup();
   audio.pause();
   audio.onpause();

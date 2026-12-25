@@ -140,7 +140,11 @@ const readxPlayer=(()=>{
             if (action!==1 && action!==-1) return;
             const next=rates[rates.indexOf(rate)+action];
             if (!next) return;
+            const previous=rate;
             dispatch({type:'speed',speed:next});
+            // A shortcut can wake the worker after a long pause. Its first
+            // state read can already contain the new rate.
+            return refreshControls({from:previous,to:next});
           }
           refreshControls();
         });
@@ -208,8 +212,10 @@ const readxPlayer=(()=>{
   }
   // A paused or ready track may have no poller. Ask the worker and any open
   // popup to read current state, so delayed events cannot restore stale values.
-  function refreshControls() {
-    if (extension) chrome.runtime.sendMessage({target:'readx',command:{type:'refresh'}}).catch(()=>{});
+  function refreshControls(speedChange) {
+    const command={type:'refresh'};
+    if (speedChange) command.speedChange=speedChange;
+    if (extension) chrome.runtime.sendMessage({target:'readx',command}).catch(()=>{});
     refreshPopup();
   }
   function refreshPopup() {

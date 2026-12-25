@@ -42,6 +42,7 @@ kbd[aria-label]{font-size:15px}
 #listen{display:grid;place-items:center;flex:none;width:34px;padding:0;background:var(--ink);color:var(--bg)}
 #listen:hover{opacity:.85}
 #homeHint{margin:12px 0 0;font-size:13px;color:var(--muted)}
+#homeHint svg{vertical-align:middle;margin:0 2px;color:var(--ink)}
 #caption{margin-top:12px;border-left:3px solid var(--focus);padding:6px 10px;font-size:16px;line-height:1.45;overflow-wrap:anywhere;user-select:text}
 #transport,#status{margin-top:13px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
 #status[data-error=true]{margin-top:8px;color:var(--error)}
