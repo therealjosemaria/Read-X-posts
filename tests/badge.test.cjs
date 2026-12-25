@@ -67,27 +67,61 @@ function timer(r,text,rate=1,preparing=false) {
     assert.equal(height,size);
     assert.deepEqual(scaleBy,[size/16,size/16]);
     assert.deepEqual(layers[0],{image:'icons/'+rate+'x-'+size+'.png',x:0,y:0});
-    const [,panel,...digits]=layers;
+    const [,edge,panel,...digits]=layers;
+    assert.equal(edge.stroke,'#ffffff');
+    assert.equal(edge.lineWidth,1);
     assert.equal(panel.fill,colors[0]);
-    assert.ok(panel.alpha>0 && panel.alpha<1);
-    assert.ok(panel.y>=8 && panel.x>=0);
+    for (const prop of ['x','y','width','height','radius']) assert.equal(panel[prop],edge[prop]);
+    assert.ok(panel.alpha>=.7 && panel.alpha<1 && panel.radius>0);
+    assert.ok(panel.x>=0 && panel.y>8);
     assert.equal(panel.x+panel.width,16);
     assert.equal(panel.y+panel.height,16);
     assert.ok(digits.length);
     for (const digit of digits) {
       assert.equal(digit.fill,colors[1]);
       assert.equal(digit.alpha,1);
-      assert.ok(digit.x>=panel.x && digit.x<=16 && digit.y>=panel.y && digit.y<=16);
+      assert.ok(digit.y>=panel.y && digit.y+(digit.height||0)<=panel.y+panel.height);
+      const width=digit.width??digit.maxWidth;
+      const left=digit.x-(digit.align==='center'?width/2:digit.align==='right'?width:0);
+      assert.ok(left>=panel.x && left+width<=panel.x+panel.width);
     }
     if (size===16) {
       assert.ok(digits.length>1);
       assert.ok(digits.every(digit=>digit.width===1 && digit.height===1));
     } else {
       assert.equal(digits[0].text,text);
-      assert.ok(digits[0].maxWidth<=panel.width);
+      assert.ok(digits[0].maxWidth>0);
     }
   }
 }
+
+test('the lower-right timer fits short, two-digit and long times at every size',async()=>{
+  const r=await setup({mode:'buffering',remaining:9});
+  timer(r,'9s',1,true);
+  const short=r.icons.at(-1);
+  for (const [duration,text] of [[29,'29s'],[89,'1:29'],[59940,'999m'],[60000,'17h']]) {
+    await r.poll({mode:'playing',position:0,duration});
+    timer(r,text);
+    for (const size of [16,24,32,48]) {
+      assert.ok(short[size].layers[2].width<=r.icons.at(-1)[size].layers[2].width);
+    }
+  }
+});
+
+test('the countdown tab stays still until the number of digits changes',async()=>{
+  const r=await setup({mode:'playing',duration:29,position:0});
+  const bounds=()=>[16,24,32,48].map(size=>r.icons.at(-1)[size].layers[2]);
+  const initial=bounds();
+  for (const position of [1,10,18,19]) {
+    await r.poll({mode:'playing',duration:29,position});
+    assert.deepEqual(bounds(),initial);
+  }
+  await r.poll({mode:'playing',duration:29,position:20});
+  bounds().forEach(({x,width},index)=>{
+    assert.ok(x>initial[index].x && width<initial[index].width);
+    assert.equal(x+width,16);
+  });
+});
 
 test('background errors show a private, non-polling badge and a hint to open controls',async()=>{
   const r=await setup({mode:'loading'});

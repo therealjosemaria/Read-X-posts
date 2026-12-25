@@ -1,6 +1,6 @@
 # Read X posts privacy policy
 
-**Versions 0.18.0 and 0.18.1** apply to the Chrome extension with speaker buttons on X Home and a toolbar player. For earlier releases, including versions with clipboard features, see the [previous privacy policy and version history](https://github.com/therealjosemaria/Read-X-posts/blob/d971651adf20b1e90ef4d44031969c36d3a0678f/PRIVACY.md).
+**Versions 0.18.0 through 0.18.2** apply to the Chrome extension with speaker buttons on X Home and a toolbar player. For earlier releases, including versions with clipboard features, see the [previous privacy policy and version history](https://github.com/therealjosemaria/Read-X-posts/blob/d971651adf20b1e90ef4d44031969c36d3a0678f/PRIVACY.md).
 
 Read X posts retrieves one public X post you select and reads it aloud. **When you start a new post, FxTwitter receives its post number and sees your IP address.** Your device generates the speech. The developer does not operate a server that receives these requests.
 

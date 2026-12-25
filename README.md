@@ -7,7 +7,7 @@ Click the speaker beside Share on a public post in **X Home**. The free Chrome e
   <img src="docs/playback.png" width="49%" alt="Keyboard shortcuts, theme and automatic playback settings">
 </p>
 
-**Version 0.18.1** · [Build from source](#build-from-source) · [Privacy policy](PRIVACY.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+**Version 0.18.2** · [Build from source](#build-from-source) · [Privacy policy](PRIVACY.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## Listen on X Home
 
@@ -17,7 +17,9 @@ Click the speaker beside Share on a public post in **X Home**. The free Chrome e
 
 The player lets you drag the progress bar, change speed, pause, resume, replay, cancel preparation or stop. **?** opens shortcuts, theme and **Play when ready**. Turn off automatic playback to wait for Play after preparation.
 
-Pin the extension to see progress over the logo. A blue ring spins until there’s an estimate. An amber timer then counts down preparation time. During playback, the black-and-white timer shows listening time left at the current speed and freezes on pause. Speed appears at the top left and time at the bottom right. Hover for the full time. Stopping or finishing clears the overlays.
+Pin the extension to follow playback from the toolbar. A blue ring spins over the logo until there’s an estimate. Two small labels then overlap opposite corners of the logo. The top left shows your speed. The bottom right counts down preparation time in amber, then listening time in black and white. The clock adjusts to your speed and freezes on pause. Hover for the full time. Stopping or finishing clears both labels.
+
+<img src="docs/toolbar.png" width="648" alt="Enlarged toolbar icons and their appearance on light and dark toolbars, from idle and loading through preparation and playback">
 
 | Shortcut | Action |
 | --- | --- |

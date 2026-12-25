@@ -10,15 +10,18 @@ class ToolbarCanvas {
   getContext() {return this;}
   scale(x,y) {this.scaleBy=[x,y];}
   drawImage(image,x,y) {this.layers.push({image,x,y});}
-  beginPath() {}
+  beginPath() {this.rect=null;}
+  roundRect(x,y,width,height,radius) {this.rect={x,y,width,height,radius};}
   arc(...args) {this.arcArgs=args;}
-  stroke() {this.layers.push({stroke:this.strokeStyle});}
+  stroke() {
+    this.layers.push({...this.rect,stroke:this.strokeStyle,lineWidth:this.lineWidth,alpha:this.globalAlpha});
+  }
+  fill() {this.layers.push({...this.rect,fill:this.fillStyle,alpha:this.globalAlpha});}
   fillRect(x,y,width,height) {
     this.layers.push({fill:this.fillStyle,alpha:this.globalAlpha,x,y,width,height});
   }
-  measureText(text) {return {width:text.length*3.5};}
   fillText(text,x,y,maxWidth) {
-    this.layers.push({text,x,y,maxWidth,fill:this.fillStyle,alpha:this.globalAlpha});
+    this.layers.push({text,x,y,maxWidth,align:this.textAlign,fill:this.fillStyle,alpha:this.globalAlpha});
   }
   getImageData() {return {...this};}
 }
