@@ -1,0 +1,226 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const {JSDOM}=require('jsdom');
+const source=fs.readFileSync(require.resolve('../src/extension/feed.js'),'utf8');
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+const selector='button[data-readx-listen]';
+const id='18446744073709551615';
+const second='987654321';
+const link=number=>'/example/status/'+number;
+const when=href=>'<a role="link" href="'+href+'"><time>1h</time></a>';
+const actions='<div role="group"><div><button data-testid="reply"></button></div></div>';
+const post=(number=id,extra='')=>'<article data-testid="tweet">'+when(link(number))+extra+actions+'</article>';
+
+function setup(t,body=post(),path='/home') {
+  const dom=new JSDOM(body,{url:'https://x.com'+path,runScripts:'outside-only'});
+  const w=dom.window,doc=w.document;
+  t.after(()=>{route('/explore');w.close();});
+  // jsdom has no Navigation API or constructable stylesheet support.
+  w.navigation=new w.EventTarget();
+  doc.adoptedStyleSheets=[];
+  w.CSSStyleSheet.prototype.replaceSync=function(css){this.css=css;};
+  let now=0,receive,respond=()=>({mode:'loading'});
+  const sent=[],timers=new Map(),handlers=new WeakMap();
+  w.performance.now=()=>now;
+  w.setTimeout=(fn,delay)=>{timers.set(fn,now+delay);return fn;};
+  w.clearTimeout=fn=>timers.delete(fn);
+  function advance(ms) {
+    now+=ms;
+    for (const [fn,due] of timers) if (due<=now) {timers.delete(fn);fn();}
+  }
+  w.chrome={runtime:{id:'test',onMessage:{addListener(fn){receive=fn;}},
+    async sendMessage(message){sent.push(structuredClone(message));return respond(message.command);}}};
+  // Real jsdom clicks are untrusted. Keep the handlers for separate simulations
+  // of browser-initiated mouse and keyboard activation.
+  const listen=w.HTMLButtonElement.prototype.addEventListener;
+  w.HTMLButtonElement.prototype.addEventListener=function(type,fn,...args) {
+    if (!handlers.has(this)) handlers.set(this,{});
+    handlers.get(this)[type]=fn;
+    listen.call(this,type,fn,...args);
+  };
+  function fire(button,type='click',options={}) {
+    const event={isTrusted:true,preventDefault(){this.prevented=true;},
+      stopPropagation(){this.stopped=true;},...options};
+    const result=handlers.get(button)[type](event);
+    if (type==='click') assert.ok(event.prevented && event.stopped);
+    return result;
+  }
+  function message(data,sender='test') {
+    let response;
+    receive(data,{id:sender},value=>{response=value;});
+    return response;
+  }
+  function route(path) {
+    w.history.pushState({},'',path);
+    w.navigation.dispatchEvent(new w.Event('currententrychange'));
+  }
+  w.eval(source);
+  return {w,doc,sent,advance,fire,message,route,buttons:()=>[...doc.querySelectorAll(selector)],
+    reply:fn=>{respond=fn;},status:(id,mode)=>message({target:'readx-feed',id,mode})};
+}
+
+test('only Home has a speaker and the isolated control installers remain available on other routes',async t=>{
+  const r=setup(t,post(),'/explore');
+  assert.equal(r.buttons().length,0);
+  assert.equal(r.doc.adoptedStyleSheets.length,0);
+  let installs=0;
+  for (const type of ['speedKeys','overlay']) {
+    r.w.readxControls[type]=()=>installs++;
+    const message={target:'readx-controls',type};
+    assert.equal(r.message(message,'other'),undefined);
+    assert.equal(r.message(message),true);
+  }
+  assert.equal(installs,2);
+  r.route('/home/?tab=following');
+  assert.equal(r.buttons().length,1);
+  assert.equal(r.doc.adoptedStyleSheets.length,1);
+  r.route('/home/other');
+  assert.equal(r.buttons().length,0);
+  r.doc.body.insertAdjacentHTML('beforeend',post(second));
+  await tick();
+  assert.equal(r.buttons().length,0);
+  r.route('/home');
+  assert.equal(r.buttons().length,2);
+  r.w.eval(source);
+  assert.equal(r.buttons().length,2);
+  assert.equal(r.doc.adoptedStyleSheets.length,1);
+  assert.deepEqual(r.sent,[]);
+});
+
+test('the outer timestamp wins over quotes, dialog posts, unrelated actions, body links and invalid IDs',async t=>{
+  const quote='<div role="link">'+when(link(second))+actions+'</div>';
+  const body='<div data-testid="tweetText">Private sample'+when(link(second))+'</div>';
+  const invalid=['https://other.invalid'+link(id),link('0'),link('01'),link('1'),link('18446744073709551616'),
+    link('123/video/1'),link('123junk'),'/home'].map(href=>'<article data-testid="tweet">'+when(href)+actions+'</article>');
+  const r=setup(t,post(id,quote+post(second)+body)+'<div role="dialog">'+post()+'</div>'+
+    '<article data-testid="tweet">'+quote+body+actions+'</article>'+
+    '<article data-testid="tweet">'+when(link(second))+'<div role="group"><button></button></div></article>'+invalid.join(''));
+  const [button]=r.buttons();
+  assert.equal(r.buttons().length,1);
+  assert.equal(button.parentElement.getAttribute('role'),'group');
+  assert.equal(button.type,'button');
+  assert.equal(button.textContent,'');
+  assert.ok(button.querySelector('svg[aria-hidden="true"]'));
+  assert.match(button.getAttribute('aria-label'),/listen/i);
+  button.click();
+  assert.deepEqual(r.sent,[]);
+  await r.fire(button);
+  assert.deepEqual(r.sent,[{target:'readx',command:{type:'feed',value:id}}]);
+});
+
+test('only a lock in the outer author block suppresses listening, including late markers',async t=>{
+  const name=icon=>'<div data-testid="User-Name">'+icon+'</div>';
+  const lock='<svg data-testid="icon-lock"></svg>';
+  const quote='<div role="link">'+name(lock)+'</div>';
+  const r=setup(t,post(id,name(lock))+post(second,name('<span></span>')+quote+lock));
+  const rows=r.doc.querySelectorAll('article');
+  assert.equal(rows[0].querySelector(selector),null);
+  const button=rows[1].querySelector(selector);
+  assert.ok(button);
+  const icon=rows[1].querySelector('span');
+  icon.setAttribute('aria-label','Protected account');
+  await r.fire(button);
+  await tick();
+  assert.equal(r.buttons().length,0);
+  icon.removeAttribute('aria-label');
+  await tick();
+  assert.equal(r.buttons().length,1);
+  icon.insertAdjacentHTML('beforeend',lock);
+  await tick();
+  assert.equal(r.buttons().length,0);
+  assert.deepEqual(r.sent,[]);
+});
+
+test('recycled rows, cloned markup, new action bars and detached posts always use a single current control',async t=>{
+  const r=setup(t,'');
+  r.doc.body.insertAdjacentHTML('beforeend',post());
+  await tick();
+  const row=r.doc.querySelector('article'),[original]=r.buttons();
+  row.querySelector('a').href='https://x.com/other/status/'+second+'?s=20#test';
+  await r.fire(original);
+  assert.deepEqual(r.sent,[]);
+  await tick();
+  assert.equal(original.isConnected,false);
+  const [current]=r.buttons();
+  await r.fire(current);
+  assert.equal(r.sent[0].command.value,second);
+  row.querySelector('[role="group"]').outerHTML=actions;
+  r.doc.body.append(row.cloneNode(true));
+  await tick();
+  assert.equal(r.buttons().length,2);
+  const first=r.buttons()[0];
+  first.after(first.cloneNode(true));
+  await tick();
+  assert.equal(r.buttons().length,2);
+  assert.equal(r.buttons()[0],first);
+  row.remove();
+  await tick();
+  await r.fire(first);
+  assert.equal(r.sent.length,1);
+  assert.equal(r.buttons().length,1);
+});
+
+test('player notifications update the selected row and supersede delayed click replies',async t=>{
+  const r=setup(t,post()+post(second));
+  const [a,b]=r.buttons();
+  const pending=Promise.withResolvers();
+  r.reply(()=>pending.promise);
+  const click=r.fire(a);
+  r.status(id,'playing');
+  pending.resolve({mode:'buffering'});
+  await click;
+  assert.match(a.title,/pause/i);
+  assert.equal(b.dataset.readxListen,'idle');
+  r.message({target:'readx-feed',id,mode:'error'},'other');
+  assert.match(a.title,/pause/i);
+  for (const mode of ['loading','buffering']) {
+    r.status(id,mode);
+    assert.equal(a.getAttribute('aria-busy'),'true');
+  }
+  for (const [mode,label] of [['paused','Resume'],['ready','Play'],['done','Replay'],['error','Retry']]) {
+    r.status(id,mode);
+    assert.ok(a.title.startsWith(label));
+    assert.equal(a.hasAttribute('aria-busy'),false);
+  }
+  r.reply(()=>({mode:'playing'}));
+  await r.fire(b);
+  r.status(id,'idle');
+  assert.equal(a.dataset.readxListen,'idle');
+  assert.equal(b.dataset.readxListen,'playing');
+  r.status(second,'idle');
+  assert.equal(b.dataset.readxListen,'idle');
+  assert.equal(r.sent.length,2);
+});
+
+test('warmup needs a sustained trusted hover, shares a cooldown and sends no ID or page text',async t=>{
+  const r=setup(t,post()+post(second));
+  const [a,b]=r.buttons();
+  a.dispatchEvent(new r.w.MouseEvent('mouseenter'));
+  r.advance(500);
+  r.fire(a,'mouseenter');
+  r.advance(399);
+  r.fire(a,'mouseleave');
+  r.advance(100);
+  assert.deepEqual(r.sent,[]);
+  r.fire(b,'mouseenter');
+  r.advance(400);
+  const warm={target:'readx',command:{type:'warm'}};
+  assert.deepEqual(r.sent,[warm]);
+  r.fire(a,'mouseenter');
+  r.advance(30000);
+  assert.deepEqual(r.sent,[warm]);
+  r.fire(a,'mouseenter');
+  await r.fire(a);
+  r.advance(500);
+  assert.deepEqual(r.sent,[warm,{target:'readx',command:{type:'feed',value:id}}]);
+  r.fire(b,'mouseenter');
+  r.route('/explore');
+  r.advance(500);
+  assert.equal(r.sent.length,2);
+  r.route('/home');
+  r.fire(r.buttons()[1],'mouseenter');
+  r.advance(400);
+  assert.deepEqual(r.sent.at(-1),warm);
+});

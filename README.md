@@ -1,23 +1,29 @@
 # Read X posts
 
-Listen to a public X post in Chrome. Copy a link and click the toolbar icon to listen in the background. The extension generates speech on your device with Kokoro-82M and its American English Michael voice. No account or subscription is required.
+Click the speaker beside Share on X Home to hear one public post. You can also listen from a copied link using the toolbar icon. The extension generates speech on your device with Kokoro-82M and its American English Michael voice. The reader is free. You can use a public link without signing in to X.
 
 <p>
   <img src="docs/popup.png" width="49%" alt="Light theme with a public post link ready to play">
   <img src="docs/playback.png" width="49%" alt="Dark theme with playback in progress at 1.5 times normal speed">
 </p>
 
-**Version 0.16.10** · [Build the extension](#build-from-source) to try it in Chrome. The build includes the model, voice and US English pronunciation data. [Third-party notices](THIRD_PARTY_NOTICES.md) cover the packaged components.
+**Version 0.17.0** · [Build the extension](#build-from-source) to try it in Chrome. The build includes the model, voice and US English pronunciation data. [Third-party notices](THIRD_PARTY_NOTICES.md) cover the packaged components.
 
-**Copy a public X post link and left-click the icon.** On a fresh install in Chrome 127 or later, allow Chrome’s clipboard request to start listening without opening the player. If you decline, you can still paste manually. The amber countdown shows preparation time and the blue countdown shows listening time left.
+**On X Home, click the speaker beside Share.** The selected post starts preparing in the background. Click the same control to pause, resume or replay. Choose a different post to switch immediately. If **Play when ready** is off, click the play triangle when preparation finishes. A red retry icon means the lookup or playback failed.
 
-**Click again to pause or resume.** This works with the same post number, an empty clipboard or unrelated text. It keeps your position and speed. During preparation, another click leaves the same post loading. Click with a different public X link to replace the current post immediately, even while preparing. The new post starts at 1×. A video link selects the accompanying post text. The reader does not play or transcribe the video.
+The speaker works without clipboard access. Hovering over it briefly loads local pronunciation files. Only clicking starts a post lookup. The reader skips embedded quotes and posts with recognized protected-account markers. If the button is missing, try the toolbar with a public link.
+
+[See the speaker in a sample timeline](docs/home.png)
+
+**Or copy a public X post link and left-click the toolbar icon.** On a fresh install in Chrome 127 or later, allow Chrome’s clipboard request to start listening without opening the player. If you decline, you can still paste manually. The amber countdown shows preparation time and the blue countdown shows listening time left.
+
+**Click the toolbar icon again to pause or resume.** This works with the same post number, an empty clipboard or unrelated text. It keeps your position and speed. During preparation, another click leaves the same post loading. Click with a different public X link to replace the current post immediately, even while preparing. The new post starts at 1×. A video link selects the accompanying post text. The reader does not play or transcribe the video.
 
 **Press ← to go back 15 seconds or → to skip ahead 15 seconds.** Two presses move 30 seconds, even at 2×. Each press moves along the audio timeline and keeps a paused post paused. Rewinding stops at the beginning. Skipping to the end finishes the post. Up and Down have no playback action.
 
 **Press C to turn subtitles on or off.** The current phrase appears in the open player or floats on the listening page when the player is closed. Press C again to hide it. The reader remembers your choice.
 
-**Press Shift + > to speed up or Shift + < to slow down.** Each press moves one step through 1×, 1.25×, 1.5× and 2×. The speed, skip and subtitle shortcuts work in the player and on the regular webpage where you start or resume a post. Keep that page focused. Typing fields, other tabs and browser pages such as chrome://extensions keep their own keys. Space controls playback only inside the player. Your computer’s media key can control playback when Chrome routes it to the reader.
+**Press Shift + > to speed up or Shift + < to slow down.** Each press moves one step through 1×, 1.25×, 1.5× and 2×. The speed, skip and subtitle shortcuts work in the player and on the regular webpage where you start or resume a post. Keep that page focused. Typing fields, other tabs and browser pages such as chrome://extensions keep their own keys. Space controls playback inside the player. On the page, Enter and Space activate a focused speaker like any other button. Your computer’s media key can control playback when Chrome routes it to the reader.
 
 [**Right-click the icon → ▶︎ Show player**](docs/show-player.png) for pause, speed, seeking, subtitles, manual paste and settings. Opening these controls never checks the clipboard or changes posts. Click outside to dismiss them. A red **!** on the icon means the post could not be read. Open the player for the explanation and retry.
 
@@ -33,11 +39,13 @@ When you start a new post, FxTwitter receives the post number and sees your IP a
 
 FxTwitter can use X’s translation or another translation service, so wording may differ from **Show translation** on X. Very short or mixed-language posts can be hard to identify. A translated caption cannot stand in for an entire attached article. The reader can still read English articles.
 
-**Why does Chrome say “read and change your data”?** Chrome gives the extension temporary access to the current tab through `activeTab`. With optional `scripting` access, the reader can recognize the speed, skip and subtitle shortcuts on that page and display floating subtitles if you enable them. It sends only a speed change, skip direction or subtitle toggle to the local player, never logs keys, and doesn’t read page text, edit your forms or change your X account. The shortcuts disconnect when you stop or finish a post, replace it or leave the page. The player controls work even when Chrome blocks scripts on the page.
+**Why does Chrome say “read and change your data”?** The extension adds a button to post action rows on X Home. Its page script is limited to `https://x.com/*` so the buttons also appear when you navigate to Home without reloading. Only on Home does it watch for new rows and check their timestamp links, action buttons and protected-account markers. It does not extract timeline text, change your posts or edit your account. After updating, approve X site access if Chrome asks and refresh any open X tabs.
+
+Toolbar actions still grant temporary access to the current tab through `activeTab`. On other sites, optional `scripting` allows speed, skip and subtitle shortcuts and floating captions. On X the bundled page script can provide the same controls. The shortcuts disconnect when you stop or finish a post, replace it or leave the page. The player controls work even when Chrome blocks scripts on the page.
 
 The `storage` permission lets Chrome remember a pending first click after installation or upgrade. The reader clears this setup marker after use. It contains no links, clipboard contents or listening history.
 
-The `offscreen` permission lets the reader complete an approved paste, prepare speech and play with the popup closed. The `contextMenus` permission adds **Show player** only to the toolbar icon’s menu. The extension uses ordinary cross-origin requests allowed by FxTwitter, without persistent host permissions. If the service changes its browser access policy, lookup may stop working. The extension has no history, identity or geolocation permission.
+The `offscreen` permission lets the reader complete an approved paste, prepare speech and play with the popup closed. The `contextMenus` permission adds **Show player** only to the toolbar icon’s menu. The extension uses ordinary cross-origin requests allowed by FxTwitter, without a host permission for the lookup service. If the service changes its browser access policy, lookup may stop working. The extension has no history, identity or geolocation permission.
 
 ## Listen
 

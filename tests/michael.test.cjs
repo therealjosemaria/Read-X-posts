@@ -1047,3 +1047,99 @@ test('a failed automatic lookup keeps the number for an explicit retry and clear
   assert.equal(r.requests.length,2);
   assert.equal(r.dispatch({type:'stop'}).id,'');
 });
+
+const feedClick={type:'feed',value:'123456789',source:{tabId:7,documentId:'home'},speedTabId:7,captionTabId:7};
+test('speaker hover warms one local worker, then reuses it for the selected post only',async()=>{
+  const r=setup(()=>assert.fail('clipboard read'));
+  r.dispatch({type:'warm'});
+  r.dispatch({type:'warm'});
+  assert.equal(r.workers.length,1);
+  const [job]=r.workers;
+  const expire=r.timeout();
+  assert.deepEqual(structuredClone(job.message),{warm:true});
+  assert.equal(r.requests.length,0);
+  assert.equal(r.state().mode,'idle');
+  assert.equal(r.dispatch(feedClick).mode,'loading');
+  assert.equal(r.dispatch(feedClick).mode,'loading');
+  await tick();
+  assert.equal(r.dispatch(feedClick).mode,'buffering');
+  r.dispatch({type:'warm'});
+  expire();
+  assert.ok(!job.terminated);
+  assert.equal(r.workers.length,1);
+  assert.equal(r.requests.length,1);
+  assert.ok(job.parts.length);
+  job.send({total:10,backend:'wasm'});
+  job.finish(10);
+  assert.equal(r.state().mode,'playing');
+  assert.equal(r.state().feedSource,feedClick.source);
+  r.dispatch({type:'speed',speed:1.5});
+  r.media[0].currentTime=20;
+  assert.equal(r.dispatch(feedClick).mode,'paused');
+  assert.equal(r.dispatch(feedClick).mode,'playing');
+  assert.equal(r.state().position,20);
+  assert.equal(r.state().rate,1.5);
+  assert.equal(r.requests.length,1);
+  const next=r.dispatch({...feedClick,value:'987654321'});
+  assert.equal(next.rate,1);
+  assert.equal(next.mode,'loading');
+  assert.equal(r.requests.length,2);
+  assert.ok(r.media[0].paused);
+  assert.equal(r.dispatch({type:'stop'}).feedSource,undefined);
+});
+
+test('unused pronunciation workers expire or stop without affecting current audio',async()=>{
+  const r=setup();
+  const job=await r.start();
+  job.finish(100);
+  const audio=r.media[0];
+  for (const event of ['timeout','error','stop']) {
+    r.dispatch({type:'warm'});
+    const warm=r.workers.at(-1);
+    assert.equal(r.state().mode,'playing');
+    assert.equal(r.media[0],audio);
+    assert.equal(r.requests.length,1);
+    if (event==='timeout') r.timeout()();
+    if (event==='error') warm.onerror();
+    if (event==='stop') r.dispatch({type:'stop'});
+    assert.equal(warm.terminated,true);
+  }
+});
+
+test('inline listening respects saved autoplay and captions, and replays without another request',async()=>{
+  const storage=clipboardMode('onOpen');
+  storage.setItem('readx.autoplay','false');
+  const r=captionPlayer(storage);
+  r.dispatch(feedClick);
+  const keys=r.keys(7);
+  await r.prepare();
+  assert.equal(r.state().mode,'ready');
+  assert.equal(r.plays.length,0);
+  assert.equal(r.dispatch(feedClick).mode,'playing');
+  assert.deepEqual(r.overlays()[0].command,{type:'overlay',tabId:7,documentId:'home'});
+  assert.equal(r.page(7).lines[0],'First line.');
+  const [audio]=r.media;
+  audio.currentTime=audio.duration;
+  audio.onended();
+  assert.ok(keys.closed);
+  assert.equal(r.dispatch(feedClick).mode,'playing');
+  assert.equal(audio.currentTime,0);
+  assert.equal(r.requests.length,1);
+  assert.equal(r.plays.length,2);
+});
+
+test('a failed inline lookup can be retried by clicking the same speaker',async()=>{
+  let failed=false;
+  const r=setup(null,async()=>{
+    if (!failed) {failed=true;throw Error('offline');}
+    return {text:'Ready now.'};
+  });
+  r.dispatch(feedClick);
+  await tick();
+  assert.equal(r.state().mode,'error');
+  assert.equal(r.state().feedSource,feedClick.source);
+  r.dispatch(feedClick);
+  await tick();
+  assert.equal(r.requests.length,2);
+  assert.equal(r.state().mode,'buffering');
+});

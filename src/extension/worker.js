@@ -21,8 +21,16 @@ async function allowPlaybackTab(command) {
     if (granted) return await tab;
   } catch {} // Inline captions and audio still work without scripting.
 }
-async function insertScript(tabId,file) {
+async function insertScript({tabId,type,documentId}) {
+  // The X content script already has both installers. A click in Home does
+  // not grant activeTab and should never require an extra permission prompt.
   try {
+    const destination=documentId ? {documentId} : {frameId:0};
+    if (await chrome.tabs.sendMessage(tabId,{target:'readx-controls',type},destination)) return true;
+  } catch {} // A regular toolbar tab has no static listener.
+  if (documentId) return false;
+  try {
+    const file=type==='speedKeys'?'speed-keys.js':'overlay.js';
     await chrome.scripting.executeScript({target:{tabId},files:[file]});
     return true;
   } catch {return false;} // Restricted, closed or no longer authorized.
@@ -39,10 +47,10 @@ async function dispatch(command) {
   const contexts=await chrome.runtime.getContexts({contextTypes:['OFFSCREEN_DOCUMENT']});
   if (!contexts.length) {
     if (command.type==='toolbar' && command.manual) return {showPlayer:!command.enableOnOpen};
-    if (command.type!=='play' && command.type!=='toolbar' && !clipboardActions.has(command.type) && !(command.type==='subtitles' && command.value)) return {mode:'idle'};
+    if (!['play','toolbar','feed','warm'].includes(command.type) && !clipboardActions.has(command.type) && !(command.type==='subtitles' && command.value)) return {mode:'idle'};
     await chrome.offscreen.createDocument({
       url:'player.html', reasons:['WORKERS','BLOBS','AUDIO_PLAYBACK','CLIPBOARD','LOCAL_STORAGE'],
-      justification:'Read a copied link once on an approved toolbar click or paste. Save the preference, generate speech locally and play in the background.'
+      justification:'Warm local pronunciation files, generate speech and play in the background. Complete approved clipboard actions and save preferences.'
     });
   }
   if (clipboardActions.has(command.type) && pasteJob?.cancelled) return {pasteError:'Paste cancelled.'};
@@ -101,6 +109,23 @@ function updateBadge(state) {
   Promise.all(changes).catch(()=>{if (lastBadge===shown) lastBadge=undefined;});
 }
 
+// Only the document that selected this post needs its button updated.
+// The offscreen player retains the destination across service worker restarts.
+let lastFeed;
+function updateFeed({feedSource,id,mode}) {
+  function send({tabId,documentId,id},mode) {
+    chrome.tabs.sendMessage(tabId,{target:'readx-feed',id,mode},{documentId}).catch(()=>{});
+  }
+  if (lastFeed && (lastFeed.documentId!==feedSource?.documentId || lastFeed.id!==id)) {
+    send(lastFeed,'idle');
+    lastFeed=undefined;
+  }
+  if (feedSource && id && lastFeed?.mode!==mode) {
+    lastFeed={...feedSource,id,mode};
+    send(lastFeed,mode);
+  }
+}
+
 function enqueue(command,reply,tab) {
   // Serialize timer reads with Play and Cancel so a late response cannot
   // restore a previous post's countdown.
@@ -112,8 +137,12 @@ function enqueue(command,reply,tab) {
     }
     return dispatch(command);
   }).catch(()=>null).then(result=>{
-    const state=result || {mode:'error',error:'Could not connect to the player. Reopen Read X posts and try again.'};
-    if (state.mode) updateBadge(state);
+    if (command.type==='warm') return reply?.({});
+    const {feedSource,...state}=result || {mode:'error',error:'Could not connect to the player. Reopen Read X posts and try again.'};
+    if (state.mode) {
+      updateFeed({feedSource,id:state.id,mode:state.mode});
+      updateBadge(state);
+    }
     reply?.(state);
   });
 }
@@ -251,8 +280,29 @@ async function restoreField(sender,id) {
   try {await showPlayer();} catch {}
 }
 chrome.runtime.onMessage.addListener((message,sender,reply)=>{
-  if (message.target!=='readx' || sender.id!==chrome.runtime.id) return;
+  if (message.target!=='readx' || sender.id!==chrome.runtime.id || !message.command) return;
   const {type}=message.command;
+  if (type==='feed' || type==='warm') {
+    const tabId=sender.tab?.id;
+    // Chrome can keep the document's original sender.url after X navigates
+    // in place. The isolated button handler verifies the live Home route.
+    if (!Number.isInteger(tabId) || tabId<0 || sender.frameId!==0 || !sender.documentId ||
+        !/^https:\/\/x\.com\//.test(sender.url)) return;
+    if (type==='warm') {
+      enqueue({type},reply);
+      return true;
+    }
+    const {value}=message.command;
+    if (typeof value!=='string' || !/^[1-9][0-9]{1,19}$/.test(value) || BigInt(value)>18446744073709551615n) return;
+    if (asking) asking.cancelled=true;
+    if (pasteJob) pasteJob.cancelled=true;
+    pendingFill=null;
+    enqueue({type,value,source:{tabId,documentId:sender.documentId},speedTabId:tabId,captionTabId:tabId},
+      state=>reply({mode:state.mode}));
+    return true;
+  }
+  // The feed never has access to clipboard commands or full player state.
+  if (sender.tab && sender.url!==chrome.runtime.getURL('reader.html')) return;
   // Only a browser action click can initiate a background clipboard check.
   if (type==='toolbar') return;
   if (asking && sender.url===chrome.runtime.getURL('reader.html') &&
@@ -263,7 +313,7 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   if (type==='overlay' || type==='speedKeys') {
     const {tabId}=message.command;
     if (sender.url!==chrome.runtime.getURL('player.html') || !Number.isInteger(tabId) || tabId<0) return;
-    insertScript(tabId,type==='speedKeys'?'speed-keys.js':'overlay.js').then(reply);
+    insertScript(message.command).then(reply);
     return true;
   }
   if (type==='language') {

@@ -44,7 +44,9 @@ async function generate(ids,{ort,session,styles,gpu}) {
   return pcm;
 }
 
-self.onmessage = async ({data:{passages,cpuOnly,resumeAt}}) => {
+self.onmessage = async ({data:{warm,passages,cpuOnly,resumeAt}}) => {
+  // The loader reuses its promise on Play. A failed preload can be retried.
+  if (warm) return loadEnglish('us').catch(()=>{});
   try {
     const adapter=cpuOnly ? null : await hardwareAdapter(navigator.gpu);
     if (adapter) self.postMessage({startingGPU:true});

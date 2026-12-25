@@ -1,6 +1,6 @@
 'use strict';
 // Isolated world, top frame only. The player accepts one port for its chosen tab.
-(()=>{
+function readxSpeedKeys() {
   if (window!==window.top) return;
   const port=chrome.runtime.connect({name:'readx-speed'});
   const scope=new AbortController();
@@ -43,4 +43,8 @@
     scope.abort();
     try {port.disconnect();} catch {}
   },{once:true,signal});
-})();
+}
+// X registers these controls at document load. A toolbar injection on other
+// sites runs the same installer directly in Chrome's isolated world.
+if (globalThis.readxControls) globalThis.readxControls.speedKeys=readxSpeedKeys;
+else readxSpeedKeys();

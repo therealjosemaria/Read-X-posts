@@ -8,6 +8,26 @@ const readxPlayer=(()=>{
   let mode='idle',id='',rate=1,error='',request,worker,media;
   let total=0,completed=0,due=0,backend='',gpuFailed=false,watchdog;
   const msPerToken={wasm:0,webgpu:0};
+  let feedSource,warmWorker,warmTimer;
+
+  // A deliberate speaker hover can load the bundled pronunciation files.
+  // Never look up a post, run inference or interrupt playback on hover.
+  function takeWarmWorker() {
+    const job=warmWorker;
+    warmWorker=undefined;
+    clearTimeout(warmTimer);
+    return job;
+  }
+  function warmVoice() {
+    if (warmWorker || request || worker) return;
+    try {
+      const job=warmWorker=new Worker('synthesis.js',{type:'module'});
+      const discard=()=>{if (warmWorker===job) takeWarmWorker().terminate();};
+      job.onerror=discard;
+      warmTimer=setTimeout(discard,20000);
+      job.postMessage({warm:true});
+    } catch {takeWarmWorker()?.terminate();}
+  }
 
   let subtitles=location.protocol!=='chrome-extension:', cues=[], overlay, lastCaption, captionTab, overlayRequested=false;
   try {
@@ -16,6 +36,12 @@ const readxPlayer=(()=>{
   } catch {}
   const popups=new Set();
   let speedPort,speedTab;
+  function requestControls(type,tabId) {
+    const command={type,tabId};
+    // A full navigation can replace the page while speech is being prepared.
+    if (feedSource?.tabId===tabId) command.documentId=feedSource.documentId;
+    chrome.runtime.sendMessage({target:'readx',command}).catch(()=>{});
+  }
   function releaseSpeedKeys() {
     speedTab=undefined;
     speedPort?.disconnect();
@@ -26,7 +52,7 @@ const readxPlayer=(()=>{
         (speedTab===tabId && speedPort)) return;
     releaseSpeedKeys();
     speedTab=tabId;
-    chrome.runtime.sendMessage({target:'readx',command:{type:'speedKeys',tabId}}).catch(()=>{});
+    requestControls('speedKeys',tabId);
   }
   function enableSeeking() {
     // The page can connect before synthesis finishes or after a resume.
@@ -69,7 +95,7 @@ const readxPlayer=(()=>{
       // A restricted page or navigation must not cause retries on every tick.
       if (text && Number.isInteger(captionTab) && !overlayRequested) {
         overlayRequested=true;
-        chrome.runtime.sendMessage({target:'readx',command:{type:'overlay',tabId:captionTab}}).catch(()=>{});
+        requestControls('overlay',captionTab);
       }
       return;
     }
@@ -209,7 +235,7 @@ const readxPlayer=(()=>{
     const chunks=[];
     let samples=0,passageStart=0;
     function run() {
-      const job=worker=new Worker('synthesis.js',{type:'module'});
+      const job=worker=takeWarmWorker() || new Worker('synthesis.js',{type:'module'});
       const resumeAt=completed;
       let started,tryingGPU=false;
       function failed() {
@@ -323,7 +349,22 @@ const readxPlayer=(()=>{
       if (request===lookup) request=null;
     }
   }
-  function dispatch({type,value,speed,autoplay:automatic,captionTabId,speedTabId,enableOnOpen,fromClipboard,previousId,manual}) {
+  function dispatch({type,value,speed,autoplay:automatic,captionTabId,speedTabId,enableOnOpen,fromClipboard,previousId,manual,source}) {
+    if (type==='warm') {
+      warmVoice();
+      return {};
+    }
+    if (type==='feed') {
+      if (!value || PostLink.id('https://x.com/i/status/'+value)!==value) return {mode:'error'};
+      feedSource=source;
+      if (value!==id || mode==='error') {
+        try {automatic=localStorage.getItem('readx.autoplay')!=='false';} catch {}
+        speed=1;
+        type='play';
+      } else if (mode==='playing') type='pause';
+      else if (['ready','paused','done'].includes(mode)) type='resume';
+      else type='state'; // Repeated clicks leave the current lookup or synthesis intact.
+    }
     if (type==='toolbar') {
       // The worker checks the Chrome grant. Check the saved preference here,
       // where the paste, comparison and player handoff can be synchronous.
@@ -388,12 +429,17 @@ const readxPlayer=(()=>{
       subtitles=value===true;
       if (!subtitles) closeOverlay();
     }
-    if (type==='stop') clear();
+    if (type==='stop') {
+      feedSource=undefined;
+      takeWarmWorker()?.terminate();
+      clear();
+    }
     if (type==='play' && PostLink.id('https://x.com/i/status/'+value)===value) {
+      feedSource=source;
       autoplay=automatic!==false;
       start(value);
     }
-    if ((type==='play' || type==='resume') && id && mode!=='error') enableSpeedKeys(speedTabId);
+    if ((type==='play' || type==='resume' || source) && id && mode!=='error') enableSpeedKeys(speedTabId);
     if (subtitles && id && mode!=='error' && Number.isInteger(captionTabId) &&
         (captionTabId!==captionTab || !overlay)) {
       closeOverlay();
@@ -419,7 +465,7 @@ const readxPlayer=(()=>{
       }
     }
     updateOverlay();
-    return {mode,id,rate,error,duration,backend,autoplay,subtitles,caption:subtitles ? caption() : '',position:media?.currentTime || 0,
+    return {mode,id,feedSource,rate,error,duration,backend,autoplay,subtitles,caption:subtitles ? caption() : '',position:media?.currentTime || 0,
       prepared:total ? Math.floor(100*completed/total) : 0,
       remaining:due ? Math.max(0,Math.ceil((due-performance.now())/1000)) : null};
   }
@@ -427,6 +473,6 @@ const readxPlayer=(()=>{
 })();
 if (location.protocol==='chrome-extension:') {
   chrome.runtime.onMessage.addListener((message,sender,reply)=>{
-    if (message.target==='player' && sender.id===chrome.runtime.id) reply(readxPlayer(message.command));
+    if (message.target==='player' && sender.id===chrome.runtime.id && !sender.tab) reply(readxPlayer(message.command));
   });
 }

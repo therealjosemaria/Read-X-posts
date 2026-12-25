@@ -1,6 +1,6 @@
 'use strict';
 // Isolated world, top frame only. Never inspect the page or insert post HTML.
-(()=>{
+function readxOverlay() {
   const port=chrome.runtime.connect({name:'readx-caption'});
   const host=document.createElement('div');
   host.style.cssText='all:initial!important;position:fixed!important;top:20px!important;right:20px!important;z-index:2147483647!important;max-width:min(380px,calc(100vw - 40px))!important;';
@@ -27,4 +27,8 @@
     window.removeEventListener('pagehide',leave);
     host.remove();
   });
-})();
+}
+// X registers these controls at document load. A toolbar injection on other
+// sites runs the same installer directly in Chrome's isolated world.
+if (globalThis.readxControls) globalThis.readxControls.overlay=readxOverlay;
+else readxOverlay();

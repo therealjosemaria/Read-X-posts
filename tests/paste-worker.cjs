@@ -74,7 +74,7 @@ module.exports=function pasteWorker(permissions,clipboard,{localStorage,popupOpe
   });
   function send(command,from='reader.html') {
     return new Promise(reply=>{
-      const sender={id:runtime.id,url:runtime.getURL(from),documentId};
+      const sender=typeof from==='object' ? from : {id:runtime.id,url:runtime.getURL(from),documentId};
       if (!workerListener({target:'readx',command},sender,reply)) reply(undefined);
     });
   }

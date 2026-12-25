@@ -664,11 +664,14 @@ test('an old fill-only grant cannot implicitly authorize external lookups',async
   assert.equal(storage.get('readx.clipboardMode'),'onOpen');
 });
 
-test('the toolbar grants activeTab, with optional scripting and no persistent host access',()=>{
+test('only X has a static page script, with no cross-origin host grants',()=>{
   const manifest=JSON.parse(src('manifest.json'));
   assert.deepEqual(manifest.permissions.sort(),['activeTab','contextMenus','offscreen','storage']);
   assert.deepEqual(manifest.optional_permissions.sort(),['clipboardRead','scripting']);
-  for (const key of ['host_permissions','optional_host_permissions','content_scripts']) assert.ok(!(key in manifest));
+  for (const key of ['host_permissions','optional_host_permissions']) assert.ok(!(key in manifest));
+  assert.deepEqual(manifest.content_scripts,[{
+    matches:['https://x.com/*'],js:['feed.js','speed-keys.js','overlay.js']
+  }]);
   assert.equal(manifest.content_security_policy.extension_pages.match(/connect-src [^;]*/)[0],
     "connect-src 'self' https://api.fxtwitter.com/2/status/ https://api.fxtwitter.com/i/status/");
 });
