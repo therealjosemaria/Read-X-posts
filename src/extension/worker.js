@@ -1,4 +1,6 @@
 'use strict';
+importScripts('cube.js');
+
 // A click on the Chrome action opens reader.html via the manifest. Clear
 // the popup override left by releases that handled clicks in the worker.
 chrome.runtime.onInstalled.addListener(({reason})=>{
@@ -52,8 +54,6 @@ function badgeFor({mode,remaining,duration,position,rate=1,id}) {
   return clearBadge;
 }
 
-// Chrome's native badge can cover most of the logo. Composite the clock
-// over the lower right of the original artwork, opposite the speed label.
 function rateIcon(rate) {
   const icons=chrome.runtime.getManifest().action.default_icon;
   if (!rate) return icons;
@@ -68,74 +68,126 @@ async function loadArtwork(rate) {
     const file=await fetch(chrome.runtime.getURL(path));
     return [Number(size),await createImageBitmap(await file.blob())];
   }));
-  artwork.set(rate,images);
-  return images;
+  const bySize=Object.fromEntries(images);
+  artwork.set(rate,bySize);
+  return bySize;
 }
 
-function overLogo(images,draw) {
+function renderFace(images,draw) {
   const imageData={};
-  for (const [size,image] of images) {
+  for (const key of Object.keys(rateIcon())) {
+    const size=Number(key);
     const ctx=new OffscreenCanvas(size,size).getContext('2d');
-    ctx.drawImage(image,0,0);
+    if (images) ctx.drawImage(images[size],0,0);
     ctx.scale(size/16,size/16);
-    draw(ctx,size);
+    draw?.(ctx,size);
     imageData[size]=ctx.getImageData(0,0,size,size);
   }
   return imageData;
 }
 
-// A solid background prevents the sound bars from bleeding into the
-// digits. Both labels share the outer edge and leave the center clear.
 const clockDigits={
   0:[7,5,5,5,7],1:[2,6,2,2,7],2:[7,1,7,4,7],3:[7,1,7,1,7],4:[5,5,7,1,1],
   5:[7,4,7,1,7],6:[7,4,7,5,7],7:[7,1,2,2,2],8:[7,5,7,5,7],9:[7,5,7,1,7],
   ':':[0,1,0,1,0],s:[0,3,4,2,6],m:[0,0,7,7,5],h:[4,4,7,5,5]
 };
 function drawClock(ctx,size,{text,colors}) {
-  // Reserve a stable width for each digit count. The 1x pixel alphabet
-  // uses a single column for the colon and three for every other glyph.
-  const width=size===16 ? text.length*4-1-(text.includes(':')?2:0) :
-    text.length===2 ? 6.5 : text.length===3 ? 9 : 12.5;
-  const left=Math.max(0,(size===16 ? 14 : 14.5)-width);
-  const top=size===16 ? 9.5 : 10;
-  ctx.beginPath();
-  ctx.roundRect(left,top,16-left,16-top,1.35);
-  ctx.strokeStyle='#ffffff';
-  ctx.lineWidth=.8;
-  ctx.stroke();
-  ctx.fillStyle=colors.background;
-  ctx.fill();
-  ctx.fillStyle=colors.foreground;
-  if (size!==16) {
-    ctx.font='bold 7px Arial, sans-serif';
-    ctx.textAlign='center';
-    ctx.fillText(text,(16+left)/2,15.5,width);
+  if (!text) {
+    ctx.fillStyle=monochrome.foreground;
+    ctx.beginPath();
+    ctx.moveTo(6,9);
+    ctx.lineTo(11,12);
+    ctx.lineTo(6,15);
+    ctx.closePath();
+    ctx.fill();
     return;
   }
-  let x=15-width;
+  ctx.fillStyle=colors.background;
+  ctx.fillRect(0,8,16,8);
+  ctx.fillStyle=colors.foreground;
+  if (size!==16) {
+    ctx.font='bold 8.6px Arial, sans-serif';
+    ctx.textAlign='center';
+    ctx.fillText(text,8,15,14.8);
+    return;
+  }
+  const width=text.length*4-1-(text.includes(':')?2:0);
+  let x=Math.floor((16-width)/2);
   for (const ch of text) {
     const columns=ch===':'?1:3;
     clockDigits[ch].forEach((bits,y)=>{
-      for (let i=0;i<columns;i++) if (bits & (1<<i)) ctx.fillRect(x+columns-1-i,10+y,1,1);
+      for (let i=0;i<columns;i++) if (bits & (1<<i)) ctx.fillRect(x+columns-1-i,9+y,1,1);
     });
     x+=columns+1;
   }
 }
 
 const ringFrames=[];
-function ringFrame(images,index) {
-  return ringFrames[index] ??= overLogo(images,ctx=>{
+function ringFrame(index) {
+  return ringFrames[index] ??= renderFace(null,ctx=>{
     const start=index*Math.PI/6;
-    ctx.lineWidth=1.5;
+    ctx.fillStyle=monochrome.background;
+    ctx.fillRect(0,0,16,16);
+    ctx.lineWidth=1.7;
     ctx.strokeStyle='#1d9bf0';
     ctx.lineCap='round';
     ctx.beginPath();
-    ctx.arc(8,8,6.5,start,start+Math.PI*1.55);
+    ctx.arc(8,8,5.8,start,start+Math.PI*1.55);
     ctx.stroke();
   });
 }
 
-let pending=Promise.resolve(),timer,spinner,lastBadge;
+const directions={ring:'down',estimate:'right',playback:'left',idle:'up'};
+let face,motion,spinner;
+function stopEffects() {
+  clearInterval(motion);
+  clearInterval(spinner);
+  motion=spinner=undefined;
+}
+function displayFace() {
+  return chrome.action.setIcon(face.kind==='idle' ? {path:rateIcon()} : {imageData:face.pixels});
+}
+
+async function showFace(kind,rate,badge) {
+  const previous=face;
+  const changing=previous?.kind!==kind;
+  if (changing) stopEffects();
+  const rotate=previous && changing && badge.colors!==red;
+  const pixels=kind==='ring' ? ringFrame(0) :
+    rate ? renderFace(await loadArtwork(rate),(ctx,size)=>drawClock(ctx,size,badge)) : null;
+  if (rotate && previous.kind==='idle') previous.pixels=renderFace(await loadArtwork());
+  face={kind,pixels};
+  if (rotate && kind==='idle') face.pixels=renderFace(await loadArtwork());
+  if (kind==='ring' && changing) {
+    let index=0;
+    const interval=spinner=setInterval(()=>{
+      if (spinner!==interval) return;
+      face.pixels=ringFrame(index=(index+1)%12);
+      if (!motion) displayFace().catch(()=>{});
+    },80);
+  }
+  // Never hold up the player's command queue for a turn. Read the live
+  // destination each frame so a speed change or tick cannot get lost.
+  if (!rotate) {
+    if (!motion) await displayFace();
+    return;
+  }
+  const started=performance.now();
+  const interval=motion=setInterval(()=>{
+    if (motion!==interval) return;
+    const progress=(performance.now()-started)/320;
+    if (progress>=1) {
+      clearInterval(interval);
+      motion=undefined;
+      displayFace().catch(()=>{});
+      return;
+    }
+    const imageData=ToolbarCube.turn(previous.pixels,face.pixels,directions[kind],progress);
+    chrome.action.setIcon({imageData}).catch(()=>{});
+  },32);
+}
+
+let pending=Promise.resolve(),timer,lastBadge;
 async function updateBadge(state) {
   const badge=badgeFor(state);
   const {colors,spin}=badge;
@@ -147,33 +199,16 @@ async function updateBadge(state) {
     timer=setTimeout(()=>enqueue({type:'state'}),1000);
   }
   if (title===lastBadge?.title) return;
-  if (!spin && spinner) {
-    clearInterval(spinner);
-    spinner=undefined;
-  }
-
+  const kind=spin?'ring':colors===amber?'estimate':rate?'playback':'idle';
   let nativeText=colors===red ? '!' : '';
   try {
-    if (spin && !spinner) {
-      const images=await loadArtwork();
-      let index=0;
-      await chrome.action.setIcon({imageData:ringFrame(images,index)});
-      const interval=spinner=setInterval(()=>{
-        if (spinner!==interval) return;
-        index=(index+1)%12;
-        chrome.action.setIcon({imageData:ringFrame(images,index)}).catch(()=>{});
-      },80);
-    } else if (rate && badge.text) {
-      if (lastBadge?.rate!==rate || lastBadge.text!==badge.text || lastBadge.colors!==colors || lastBadge.nativeText) {
-        const images=await loadArtwork(rate);
-        await chrome.action.setIcon({imageData:overLogo(images,(ctx,size)=>drawClock(ctx,size,badge))});
-      }
-    } else if (!spin && (!lastBadge || lastBadge.spin || lastBadge.rate!==rate || lastBadge.text)) {
-      await chrome.action.setIcon({path:rateIcon(rate)});
+    if (kind!==face?.kind || rate!==lastBadge?.rate || badge.text!==lastBadge?.text) {
+      await showFace(kind,rate,badge);
     }
   } catch {
-    // If canvas or local image decoding is unavailable, keep playback and
-    // the exact clock functional with Chrome's conventional badge.
+    // Keep controls and the native clock available if canvas or decoding fails.
+    stopEffects();
+    face=undefined;
     nativeText=badge.text;
     await chrome.action.setIcon({path:rateIcon(rate)}).catch(()=>{});
   }

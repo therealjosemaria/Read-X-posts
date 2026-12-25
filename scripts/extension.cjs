@@ -10,7 +10,7 @@ for (const obsolete of ['phonemizer.js','ESPEAK-COPYING.txt','clipboard.js']) {
 }
 for (const file of ['reader-core.js','post-link.js','extension/reader.css','extension/app.js',
                     'extension/README.md','extension/player.html','extension/manifest.json',
-                    'extension/worker.js','extension/feed.js','extension/speed-keys.js','extension/overlay.js']) {
+                    'extension/worker.js','extension/cube.js','extension/feed.js','extension/speed-keys.js','extension/overlay.js']) {
   fs.copyFileSync(path.join(src,file), path.join(out,path.basename(file)));
 }
 // Render the same square mark in the popup, hosted reader and Chrome UI.

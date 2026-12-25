@@ -7,7 +7,7 @@ Click the speaker beside Share on a public post in **X Home**. The free Chrome e
   <img src="docs/playback.png" width="49%" alt="Keyboard shortcuts, theme and automatic playback settings">
 </p>
 
-**Version 0.18.3** · [Build from source](#build-from-source) · [Privacy policy](PRIVACY.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+**Version 0.19.0** · [Build from source](#build-from-source) · [Privacy policy](PRIVACY.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## Listen on X Home
 
@@ -17,7 +17,9 @@ Click the speaker beside Share on a public post in **X Home**. The free Chrome e
 
 The player lets you drag the progress bar, change speed, pause, resume, replay, cancel preparation or stop. **?** opens shortcuts, theme and **Play when ready**. Turn off automatic playback to wait for Play after preparation.
 
-Pin the extension to follow playback from the toolbar. A blue ring spins over the logo until there’s an estimate. Two labels sit at opposite corners, leaving the center of the X visible. The top left shows your speed. The bottom right counts down preparation time in amber, then listening time in black and white. The clock adjusts to your speed and freezes on pause. Hover for the full time. Stopping or finishing clears both labels.
+Pin the extension to follow playback. The [toolbar cube](docs/cube.gif) turns down to reveal a spinning blue ring, then right to show the estimated preparation time in amber. It turns left when playback starts. Your speed appears above the time left in black and white. Hover for the full time.
+
+The clock adjusts to your speed and freezes on pause. If automatic playback is off, a play symbol means the audio is ready. Stopping or finishing turns the cube up to the original logo.
 
 <img src="docs/toolbar.png" width="648" alt="Enlarged toolbar icons and their appearance on light and dark toolbars, from idle and loading through preparation and playback">
 

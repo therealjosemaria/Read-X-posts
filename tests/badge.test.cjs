@@ -8,8 +8,29 @@ const manifest=require('../src/extension/manifest.json');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
 async function setup(initial,{unavailable=false}={}) {
-  let listener,state=initial,callback,animation,created=0;
-  const loads=[],badge=[],titles=[],commands=[],icons=[],backgrounds=[],foregrounds=[];
+  let listener,state=initial,callback,created=0,now=0,nextId=1;
+  const intervals=new Map();
+  const loads=[],badge=[],titles=[],commands=[],icons=[],backgrounds=[],foregrounds=[],turns=[];
+  function interval(ms) {
+    const matching=[...intervals.values()].filter(item=>item.ms===ms);
+    assert.ok(matching.length<=1,'more than one '+ms+'ms interval');
+    return matching[0]?.fn;
+  }
+  function step(ms) {
+    const fn=interval(ms);
+    assert.ok(fn,'missing '+ms+'ms interval');
+    now+=ms;
+    fn();
+  }
+  // Keep the animation clock independent from the one-second player poll.
+  // Most assertions inspect the settled face. Transition tests step by hand.
+  async function settle() {
+    for (let i=0;interval(32);i++) {
+      assert.ok(i<20,'toolbar never settled');
+      step(32);
+      await tick();
+    }
+  }
   const chrome={
     action:{
       async setIcon({path,imageData}){icons.push(structuredClone(path || imageData));},
@@ -39,25 +60,41 @@ async function setup(initial,{unavailable=false}={}) {
     offscreen:{async createDocument(){created++;state={mode:'idle'};}}
   };
   vm.runInNewContext(source,{
-    chrome,...require('./ring-canvas.cjs')({loads,unavailable}),clearTimeout:()=>{callback=null;},
-    setInterval(fn,ms){assert.equal(ms,80);animation=fn;return 2;},clearInterval(){animation=null;},
+    chrome,...require('./ring-canvas.cjs')({loads,unavailable,turns}),
+    performance:{now:()=>now},clearTimeout:()=>{callback=null;},
+    setInterval(fn,ms) {
+      assert.ok(ms===32 || ms===80);
+      intervals.set(++nextId,{fn,ms});
+      return nextId;
+    },
+    clearInterval(id){intervals.delete(id);},
     setTimeout(fn,ms){assert.equal(ms,1000);callback=fn;return 1;}
   });
   await tick();
-  return {
-    loads,badge,titles,commands,icons,backgrounds,foregrounds,created:()=>created,polling:()=>!!callback,
-    spinning:()=>!!animation,frame(){assert.ok(animation);animation();},
-    send:(type,value)=>new Promise(resolve=>{
+  await settle();
+  function command(type,value) {
+    return new Promise(resolve=>{
       const sender=type==='feed'?{id:'readx',url:'https://x.com/home',tab:{id:3},frameId:0,documentId:'abc'}:
         {id:'readx',url:'chrome-extension://readx/reader.html'};
       if(!listener({target:'readx',command:{type,value,speed:type==='speed'?value:undefined}},sender,resolve))resolve();
-    }),
-    async poll(next){state=next;assert.ok(callback);callback();await tick();}
+    });
+  }
+  async function update(next) {
+    state=next;
+    assert.ok(callback);
+    callback();
+    await tick();
+  }
+  return {
+    loads,badge,titles,commands,icons,backgrounds,foregrounds,created:()=>created,polling:()=>!!callback,
+    turns,interval,settle,command,update,spinning:()=>!!interval(80),frame:()=>step(80),turn:()=>step(32),
+    async send(type,value){const result=await command(type,value);await settle();return result;},
+    async poll(next){await update(next);await settle();}
   };
 }
 
-// The native badge would cover the logo. Check the drawing order at every
-// supported scale, including the 16px bitmap.
+// During playback the speed is part of the background bitmap. The centered
+// clock occupies the other half of the face at every supported scale.
 function timer(r,text,rate=1,preparing=false) {
   assert.equal(r.badge.at(-1),'');
   const colors=preparing?['#ffb400','#181204']:['#000000','#ffffff'];
@@ -67,15 +104,12 @@ function timer(r,text,rate=1,preparing=false) {
     assert.equal(height,size);
     assert.deepEqual(scaleBy,[size/16,size/16]);
     assert.deepEqual(layers[0],{image:'icons/'+rate+'x-'+size+'.png',x:0,y:0});
-    const [,edge,panel,...digits]=layers;
-    assert.equal(edge.stroke,'#ffffff');
-    assert.ok(edge.lineWidth>0 && edge.lineWidth<=1);
+    const [,panel,...digits]=layers;
     assert.equal(panel.fill,colors[0]);
-    for (const prop of ['x','y','width','height','radius']) assert.equal(panel[prop],edge[prop]);
     assert.equal(panel.alpha,1);
-    assert.ok(panel.radius>0 && panel.x>=0);
-    assert.ok(panel.y>=9.5,'the timer must leave the middle of the mark exposed');
-    assert.equal(panel.x+panel.width,16);
+    assert.ok(panel.y>=7,'timer must leave room for the speed');
+    assert.equal(panel.x,0);
+    assert.equal(panel.width,16);
     assert.equal(panel.y+panel.height,16);
     assert.ok(digits.length);
     for (const digit of digits) {
@@ -91,50 +125,131 @@ function timer(r,text,rate=1,preparing=false) {
       assert.ok(digits.every(digit=>digit.width===1 && digit.height===1));
     } else {
       assert.equal(digits[0].text,text);
+      assert.equal(digits[0].align,'center');
+      assert.equal(digits[0].x,8);
       assert.ok(digits[0].maxWidth>0);
     }
   }
 }
 
-test('the lower-right timer fits short, two-digit and long times at every size',async()=>{
+function ready(r,rate=1) {
+  assert.equal(r.badge.at(-1),'');
+  for (const size of [16,24,32,48]) {
+    const {layers}=r.icons.at(-1)[size];
+    assert.deepEqual(layers[0],{image:'icons/'+rate+'x-'+size+'.png',x:0,y:0});
+    const triangle=layers.at(-1);
+    assert.equal(triangle.points.length,3);
+    assert.ok(triangle.points.every(([x,y])=>x>0 && x<16 && y>=8 && y<=16));
+    assert.equal(triangle.fill,'#ffffff');
+  }
+}
+
+test('the toolbar turns down to the ring, right to preparation, left to playback and up to the logo',async()=>{
+  const r=await setup();
+  assert.deepEqual(r.icons.at(-1),manifest.action.default_icon);
+  await r.send('feed','12345678');
+  assert.equal(r.spinning(),true);
+  r.frame();
+  await r.poll({mode:'buffering',remaining:16});
+  timer(r,'16s',1,true);
+  assert.equal(r.spinning(),false);
+  await r.poll({mode:'playing',duration:16,position:0});
+  timer(r,'16s');
+  await r.poll({mode:'done',duration:16,position:16});
+  assert.deepEqual(r.icons.at(-1),manifest.action.default_icon);
+  const directions=[];
+  let previous;
+  for (const {direction,progress,from,to} of r.turns) {
+    if (direction!==directions.at(-1)) {
+      directions.push(direction);
+      previous=-1;
+    }
+    assert.ok(progress>previous && progress<=1);
+    previous=progress;
+    assert.notEqual(from,to);
+  }
+  assert.deepEqual(directions,['down','right','left','up']);
+  for (const direction of directions) {
+    assert.ok(r.turns.some(frame=>frame.direction===direction && frame.progress>0 && frame.progress<1));
+  }
+  assert.equal(r.interval(32),undefined);
+  assert.equal(r.spinning(),false);
+  assert.equal(r.polling(),false);
+  assert.deepEqual(r.commands,['feed','state','state','state']);
+});
+
+test('pause and speed respond during a turn and leave the current clock visible',async()=>{
+  const r=await setup({mode:'buffering',remaining:3});
+  await r.update({mode:'playing',duration:18,position:0});
+  r.turn();
+  assert.equal((await r.command('pause')).mode,'paused');
+  assert.equal((await r.command('speed',2)).rate,2);
+  assert.equal(r.polling(),false);
+  await r.settle();
+  timer(r,'9s',2);
+  assert.deepEqual([...new Set(r.turns.map(frame=>frame.direction))],['left']);
+  assert.deepEqual(r.commands,['state','state','pause','speed']);
+});
+
+test('stopping during the loading turn cancels the pending spinner and restores the logo',async()=>{
+  const r=await setup();
+  assert.equal((await r.command('feed','12345678')).mode,'loading');
+  r.turn();
+  const stale=r.interval(32);
+  assert.equal((await r.send('stop')).mode,'idle');
+  const calls=r.icons.length;
+  stale();
+  await tick();
+  assert.equal(r.icons.length,calls);
+  assert.equal(r.spinning(),false);
+  assert.equal(r.polling(),false);
+  assert.equal(r.interval(32),undefined);
+  assert.deepEqual(r.icons.at(-1),manifest.action.default_icon);
+});
+
+test('a fast post supersedes unfinished turns without reviving the ring or the estimate',async()=>{
+  const r=await setup();
+  await r.command('feed','12345678');
+  const spin=r.interval(80);
+  r.turn();
+  assert.equal(r.turns.at(-1).from[16].layers[0].image,'icons/16.png');
+  assert.equal(r.turns.at(-1).to[16].strokeStyle,'#1d9bf0');
+  await r.update({mode:'buffering',remaining:1});
+  const estimate=r.interval(32);
+  r.turn();
+  assert.equal(r.turns.at(-1).to[16].layers[1].fill,'#ffb400');
+  await r.poll({mode:'playing',duration:5,position:0});
+  const calls=r.icons.length;
+  spin();
+  estimate();
+  await tick();
+  assert.equal(r.icons.length,calls);
+  assert.equal(r.spinning(),false);
+  assert.equal(r.interval(32),undefined);
+  timer(r,'5s');
+});
+
+test('short and long timer labels stay centered below the speed',async()=>{
   const r=await setup({mode:'buffering',remaining:9});
   timer(r,'9s',1,true);
-  const short=r.icons.at(-1);
   for (const [duration,text] of [[29,'29s'],[89,'1:29'],[59940,'999m'],[60000,'17h']]) {
     await r.poll({mode:'playing',position:0,duration});
     timer(r,text);
-    for (const size of [16,24,32,48]) {
-      assert.ok(short[size].layers[2].width<=r.icons.at(-1)[size].layers[2].width);
-    }
   }
 });
 
-test('the countdown tab stays still until the number of digits changes',async()=>{
-  const r=await setup({mode:'playing',duration:29,position:0});
-  const bounds=()=>[16,24,32,48].map(size=>r.icons.at(-1)[size].layers[2]);
-  const initial=bounds();
-  for (const position of [1,10,18,19]) {
-    await r.poll({mode:'playing',duration:29,position});
-    assert.deepEqual(bounds(),initial);
-  }
-  await r.poll({mode:'playing',duration:29,position:20});
-  bounds().forEach(({x,width},index)=>{
-    assert.ok(x>initial[index].x && width<initial[index].width);
-    assert.equal(x+width,16);
-  });
-});
-
-test('minute clocks stay anchored and keep the same width as digits change',async()=>{
+test('a running countdown stays on the same face through digit and minute changes',async()=>{
   const r=await setup({mode:'playing',duration:599,position:0});
   timer(r,'9:59');
   const initial=r.icons.at(-1);
-  for (const [duration,text] of [[120,'2:00'],[69,'1:09'],[60,'1:00']]) {
+  for (const [duration,text] of [[120,'2:00'],[69,'1:09'],[60,'1:00'],[59,'59s'],[10,'10s'],[9,'9s']]) {
     await r.poll({mode:'playing',position:0,duration});
     timer(r,text);
     for (const size of [16,24,32,48]) {
-      assert.deepEqual(r.icons.at(-1)[size].layers[2],initial[size].layers[2]);
+      assert.deepEqual(r.icons.at(-1)[size].layers[1],initial[size].layers[1]);
     }
   }
+  assert.equal(r.turns.length,0);
 });
 
 test('background errors show a private, non-polling badge and a hint to open controls',async()=>{
@@ -180,7 +295,7 @@ test('toolbar follows the player estimate without a popup and clears when ready'
   await r.poll({mode:'ready',remaining:0});
   assert.equal(r.badge.at(-1),'');
   assert.equal(r.titles.at(-1),'Read X posts · Ready to play · 1×');
-  assert.equal(r.icons.at(-1)[16],'icons/1x-16.png');
+  ready(r);
   assert.equal(r.polling(),false);
   assert.equal(r.commands.filter(c=>c==='feed').length,1);
 });
@@ -188,6 +303,7 @@ test('toolbar follows the player estimate without a popup and clears when ready'
 test('worker restart restores the badge and cancellation stops all timer reads',async()=>{
   const r=await setup({mode:'buffering',remaining:27});
   timer(r,'27s',1,true);
+  assert.equal(r.turns.length,0);
   assert.equal((await r.send('stop')).mode,'idle');
   assert.equal(r.badge.at(-1),'');
   assert.deepEqual(r.icons.at(-1),manifest.action.default_icon);
@@ -195,13 +311,17 @@ test('worker restart restores the badge and cancellation stops all timer reads',
   assert.equal(r.created(),0);
 });
 
-test('a ready track clears the previous timer even at the same speed',async()=>{
+test('the ready triangle and playback clock share a face even when speed changes',async()=>{
   const r=await setup({mode:'playing',duration:40,position:10,rate:1});
   timer(r,'30s');
-  await r.poll({mode:'ready',rate:1});
-  for (const size of [16,24,32,48]) assert.equal(r.icons.at(-1)[size],'icons/1x-'+size+'.png');
-  assert.equal(r.badge.at(-1),'');
+  await r.poll({mode:'ready',duration:40,position:0,rate:1});
+  ready(r);
   assert.equal(r.polling(),false);
+  await r.send('speed',1.2);
+  ready(r,1.2);
+  await r.send('resume');
+  timer(r,'34s',1.2);
+  assert.equal(r.turns.length,0);
 });
 
 test('an unavailable duration, errors and a closed player clear the badge without creating a player',async()=>{
@@ -262,6 +382,7 @@ test('playback time follows speed and seeks, freezes on pause and resumes from t
   assert.equal(r.polling(),true);
   await r.poll({mode:'playing',duration:240,position:126,rate:1.5});
   timer(r,'1:16',1.5);
+  assert.equal(r.turns.length,0);
   await r.send('feed','12345678');
   assert.equal(r.badge.at(-1),'');
   assert.equal(r.spinning(),true);
@@ -287,10 +408,12 @@ test('a single spinner rotates without additional player reads and stops as soon
     const image=r.icons[0][size];
     assert.equal(image.width,size);
     assert.equal(image.height,size);
-    assert.deepEqual(image.layers[0],{image:manifest.action.default_icon[size],x:0,y:0});
+    assert.equal(image.layers.length,2);
+    assert.deepEqual(image.layers[0],{fill:'#000000',alpha:1,x:0,y:0,width:16,height:16});
     assert.equal(image.layers.at(-1).stroke,'#1d9bf0');
+    assert.equal(image.layers.at(-1).lineWidth,1.7);
     assert.deepEqual(image.scaleBy,[size/16,size/16]);
-    assert.deepEqual(image.arcArgs.slice(0,3),[8,8,6.5]);
+    assert.deepEqual(image.arcArgs.slice(0,3),[8,8,5.8]);
     assert.ok(image.arcArgs[4]>Math.PI && image.arcArgs[4]<Math.PI*2);
     assert.equal(image.strokeStyle,'#1d9bf0');
     assert.equal(image.lineCap,'round');
@@ -344,15 +467,18 @@ test('a short post can go straight from the blue ring to a monochrome timer',asy
   assert.deepEqual(r.icons.at(-1),manifest.action.default_icon);
 });
 
-test('animation and countdown ticks reuse the packaged logo for each size and speed',async()=>{
+test('the ring needs no images and each speed and logo bitmap is decoded once',async()=>{
   const r=await setup({mode:'loading'});
   for (let i=0;i<24;i++) r.frame();
+  assert.deepEqual(r.loads,[]);
   await r.poll({mode:'buffering',remaining:16,rate:1});
   await r.poll({mode:'buffering',remaining:15,rate:1});
   await r.poll({mode:'playing',duration:12,position:0,rate:1});
   await r.send('speed',2);
   await r.send('speed',1);
   timer(r,'12s');
+  await r.send('stop');
+  await r.send('feed','12345678');
   const expected=[];
   for (const size of [16,24,32,48]) {
     for (const prefix of ['','1x-','2x-']) expected.push('chrome-extension://readx/icons/'+prefix+size+'.png');

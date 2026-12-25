@@ -9,54 +9,15 @@ function logoSvg(mark,width) {
     'M'+(Number(x)+(Number(x)<64 ? -4 : 4))+' ') : mark;
 }
 
-// Scaling the idle SVG into a smaller square blurs its one-pixel bars.
-// Fit the same nine bars directly to each action bitmap instead. The two
-// labels can overhang the active mark without changing the idle artwork.
-function activeMark(size) {
-  const pad=Math.round(size/8);
-  const side=size-2*pad;
-  const near=Math.round(side/10),mid=side/2;
-  const shoulder=Math.round(side*.36),tip=Math.round(side*.29);
-  // Rotate one notched edge through four right angles to keep the arms
-  // symmetrical, including at fractional display scales.
-  const outline=[];
-  let edge=[[near,near],[shoulder,near],[mid,tip],[side-shoulder,near]];
-  for (let i=0;i<4;i++) {
-    outline.push(...edge);
-    edge=edge.map(([x,y])=>[side-y,x]);
-  }
-  const width=Math.max(1,Math.round(side/16));
-  const centerWidth=2*Math.max(1,Math.round(side/32));
-  const bars=[];
-  function bar(x,y,w,h) {
-    bars.push('<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'"/>');
-  }
-  const half=Math.max(1,Math.round(side*.09));
-  bar(mid-centerWidth/2,mid-half,centerWidth,2*half);
-  // Keep the outer bars inside the arms. The lower-left one clears
-  // the two-digit clock and the opposite one clears the speed label.
-  const high=Math.round(side*.19),low=Math.round(side*.29);
-  const inner=Math.round(side*.375-width/2);
-  const outer=Math.min(inner-width-1,Math.round(side*.21-width/2));
-  const gap=centerWidth/2;
-  for (const [left,top,end] of [[outer,high,Math.round(side/3)],[inner,low,mid-gap]]) {
-    for (const x of [left,side-left-width]) {
-      bar(x,top,width,end-top);
-      bar(x,side-end,width,end-top);
-    }
-  }
-  return '<svg xmlns="http://www.w3.org/2000/svg" width="'+size+'" height="'+size+'" viewBox="0 0 '+size+' '+size+'">'+
-    '<g transform="translate('+pad+' '+pad+')"><rect width="'+side+'" height="'+side+'"/>'+
-    '<path fill="white" d="M'+outline.join(' ')+'Z"/>'+bars.join('')+'</g></svg>';
-}
-
+// The speed occupies the top half of a full, opaque clock face. The
+// service worker adds the live countdown or play symbol in the other half.
 function speedSvg(rate,size) {
-  const [width,height,radius]=size===16 ?
-    [rate.includes('.') ? 12 : 9,6.5,1] : [rate.includes('.') ? 10 : 7.5,6,1.35];
-  const label=size===16 ? pixelLabel(rate) : '<g transform="scale(.82 .85)">'+vectorLabel(rate)+'</g>';
-  const tab='<g transform="scale('+size/16+')"><rect width="'+width+'" height="'+height+'" rx="'+radius+'" '+
-    'paint-order="stroke fill" fill="black" stroke="white" stroke-width=".8"/>'+label+'</g>';
-  return activeMark(size).replace('</svg>',tab+'</svg>');
+  const decimal=rate.includes('.');
+  const transform=size===16 ? 'translate('+(decimal?2:4)+' 0)' :
+    'translate('+(decimal?1.25:3.1)+' .15) scale(1.1)';
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="'+size+'" height="'+size+'" viewBox="0 0 16 16">'+
+    '<rect width="16" height="16" fill="black"/><g transform="'+transform+'">'+
+    (size===16 ? pixelLabel(rate) : vectorLabel(rate))+'</g></svg>';
 }
 
 // At 1x, align the strokes and decimal point to individual device pixels.
@@ -96,4 +57,4 @@ function vectorLabel(rate) {
   return '<g fill="none" stroke="white" stroke-width="1.07" stroke-linejoin="round" stroke-linecap="round">'+text+'</g>';
 }
 
-module.exports={logoSvg,activeMark,speedSvg};
+module.exports={logoSvg,speedSvg};
