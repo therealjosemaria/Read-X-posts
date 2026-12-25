@@ -203,8 +203,11 @@
     if (failed) field.setAttribute('aria-describedby',status.id);
     else field.removeAttribute('aria-describedby');
   }
-  let popupPort,subtitles=true;
-  try {subtitles=localStorage.getItem('readx.subtitles')!=='false';} catch {}
+  let popupPort,subtitles=!extension;
+  try {
+    const saved=localStorage.getItem('readx.subtitles');
+    if (saved!=null) subtitles=saved==='true';
+  } catch {}
   function showSubtitles(next) {
     const enabled=next.subtitles;
     const toggle=el('subtitles'),line=el('caption');
@@ -393,7 +396,10 @@
     if (!e.repeat) changeSpeed(speeds[speeds.findIndex(item=>+item.value===rate)+step]);
   });
   async function loadCopiedLink() {
-    if (!extension || clipboardMode!=='onOpen' || edited || !['idle','done','error'].includes(state.mode)) return;
+    if (!extension || clipboardMode!=='onOpen' || edited) return;
+    // Only older Chrome versions use the popup for the toolbar check. The
+    // controls opened from the context menu must never touch the clipboard.
+    const previousId=state.id || '';
     const version=serial;
     let granted=false;
     try {granted=await chrome.permissions.contains(clipboardAccess);} catch {}
@@ -403,11 +409,13 @@
       showAction();
       return;
     }
+    if (state.controlsOnly) return;
     const copied=await copiedPost();
-    if (!copied || edited || version!==serial || clipboardMode!=='onOpen' || copied===state.id) return;
+    if (!copied || edited || version!==serial || clipboardMode!=='onOpen' || copied===previousId) return;
     field.value=link(copied);
+    selectRate(1);
     paint({mode:'loading',id:copied,subtitles:state.subtitles});
-    await send('play',copied,{fromClipboard:true});
+    await send('play',copied,{fromClipboard:true,previousId});
   }
   async function start() {
     field.focus();

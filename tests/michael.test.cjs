@@ -52,7 +52,8 @@ function setup(pasteCopiedId,postLoader,localStorage,runtime) {
 }
 
 // Exercise the offscreen player with independently closing popup and page ports.
-function captionPlayer(localStorage) {
+function captionPlayer(localStorage=clipboardMode('manual'),savedSubtitles='true') {
+  if (savedSubtitles!==null) localStorage.setItem('readx.subtitles',savedSubtitles);
   let onConnect;
   const messages=[];
   const runtime={
@@ -180,7 +181,8 @@ test('a late page connection stays hidden under the popup and a dismissed phrase
   assert.equal(r.overlays().length,1);
 });
 
-const onOpen={type:'play',fromClipboard:true,value:'123456789',autoplay:true,speed:1.5,captionTabId:42};
+const onOpen={type:'play',fromClipboard:true,value:'123456789',previousId:'',autoplay:true,speed:1.5,captionTabId:42};
+const replacement={...onOpen,previousId:onOpen.value,value:'987654321',speed:2,captionTabId:17};
 function clipboardMode(mode) {
   const items=new Map([['readx.clipboardMode',mode]]);
   return {getItem:key=>items.get(key),setItem:(key,value)=>items.set(key,value)};
@@ -197,13 +199,12 @@ test('opening the popup cannot start a clipboard link without explicit saved con
   }
 });
 
-test('an automatic clipboard request leaves active audio alone and only replaces a finished post with a new link',async()=>{
+test('opening with the same link keeps every playback state and a different link replaces a finished post',async()=>{
   const r=captionPlayer(clipboardMode('onOpen'));
-  const other={...onOpen,value:'987654321',speed:2,captionTabId:17};
-  function unchanged(mode,command=other) {
+  function unchanged(mode) {
     const before=r.state();
     assert.equal(before.mode,mode);
-    r.dispatch(command);
+    r.dispatch({...replacement,value:onOpen.value});
     assert.deepEqual(r.state(),before);
     assert.equal(r.requests.length,1);
   }
@@ -220,13 +221,95 @@ test('an automatic clipboard request leaves active audio alone and only replaces
   r.dispatch({type:'pause'});
   unchanged('paused');
   r.media[0].onended();
-  unchanged('done',onOpen);
+  unchanged('done');
   assert.equal(r.plays.length,1);
-  r.dispatch(other);
+  r.dispatch(replacement);
   assert.equal(r.requests.length,2);
-  assert.equal(r.state().id,other.value);
+  assert.equal(r.state().id,replacement.value);
   await r.prepare();
   assert.equal(r.state().mode,'playing');
+});
+
+test('stale, invalid or revoked clipboard requests cannot change the audio, speed or caption tab',async()=>{
+  const storage=clipboardMode('onOpen');
+  const r=captionPlayer(storage);
+  r.dispatch(onOpen);
+  await r.prepare();
+  const page=r.page();
+  r.media[0].currentTime=1;
+  const before=r.state();
+  for (const previousId of [undefined,null,'','111111111',Number(onOpen.value)]) {
+    r.dispatch({...replacement,previousId});
+    assert.deepEqual(r.state(),before);
+  }
+  for (const value of ['','invalid','123?tracking']) {
+    r.dispatch({...replacement,value});
+    assert.deepEqual(r.state(),before);
+  }
+  storage.setItem('readx.clipboardMode','manual');
+  r.dispatch(replacement);
+  assert.deepEqual(r.state(),before);
+  assert.equal(r.media[0].playbackRate,1.5);
+  assert.equal(r.media[0].paused,false);
+  assert.equal(page.closed,false);
+  assert.equal(r.requests.length,1);
+  storage.setItem('readx.clipboardMode','onOpen');
+  const stopped=r.dispatch({type:'stop'});
+  r.dispatch(replacement);
+  assert.deepEqual(r.state(),stopped);
+  assert.equal(r.requests.length,1);
+});
+
+test('a new copied link stops the previous track, clears captions and respects Play when ready',async()=>{
+  for (const mode of ['playing','paused','ready']) {
+    const r=captionPlayer(clipboardMode('onOpen'));
+    r.dispatch({...onOpen,autoplay:mode!=='ready'});
+    await r.prepare();
+    if (mode==='paused') r.dispatch({type:'pause'});
+    const page=mode==='ready' ? null : r.page();
+    assert.equal(r.state().mode,mode);
+    const played=r.plays.length;
+    const autoplay=mode==='playing';
+    const next=r.dispatch({...replacement,autoplay});
+    assert.equal(next.id,replacement.value);
+    assert.equal(next.mode,'loading');
+    assert.equal(next.caption,'');
+    assert.equal(next.position,0);
+    assert.equal(r.media[0].paused,true);
+    assert.deepEqual(r.revoked,['blob:audio']);
+    if (page) assert.equal(page.closed,true);
+    await r.prepare();
+    assert.equal(r.state().mode,autoplay?'playing':'ready');
+    assert.equal(r.plays.length,played+(autoplay?1:0));
+    if (!autoplay) r.dispatch({type:'resume'});
+    assert.equal(r.media[1].playbackRate,2);
+    assert.equal(r.overlays().at(-1).command.tabId,17);
+  }
+});
+
+test('switching during lookup or synthesis ignores late responses and plays only the latest post',async()=>{
+  const r=captionPlayer(clipboardMode('onOpen'));
+  r.dispatch(onOpen);
+  r.dispatch(replacement);
+  assert.equal(r.requests[0].signal.aborted,true);
+  await tick();
+  assert.equal(r.workers.length,1);
+  const [old]=r.workers;
+  old.send({total:2,backend:'wasm'});
+  old.finish(1);
+  const latest={...onOpen,previousId:replacement.value,value:'999999999'};
+  r.dispatch(latest);
+  assert.equal(old.terminated,true);
+  await tick();
+  old.finish(2);
+  old.onerror();
+  assert.equal(r.state().mode,'buffering');
+  assert.equal(r.state().prepared,0);
+  assert.equal(r.plays.length,0);
+  await r.prepare();
+  assert.equal(r.state().id,latest.value);
+  assert.equal(r.plays.length,1);
+  assert.equal(r.requests.length,3);
 });
 
 test('a clipboard lookup cannot automatically retry the same failed translation',async()=>{
@@ -234,9 +317,9 @@ test('a clipboard lookup cannot automatically retry the same failed translation'
   r.dispatch(onOpen);
   await tick();
   assert.equal(r.state().mode,'error');
-  r.dispatch(onOpen);
+  r.dispatch({...onOpen,previousId:onOpen.value});
   assert.equal(r.requests.length,1);
-  r.dispatch({...onOpen,value:'987654321'});
+  r.dispatch(replacement);
   assert.equal(r.requests.length,2);
 });
 
@@ -270,17 +353,15 @@ test('late clipboard approval preserves a post started in the meantime',async()=
   assert.equal(r.media[0].paused,false);
 });
 
-test('a new offscreen player honors the saved subtitle choice before Paste & Play',async()=>{
+test('offscreen subtitles start off and respect the saved choice before Paste & Play',async()=>{
   for (const saved of [null,'false','true']) {
-    const r=setup(()=>'123456789',undefined,{getItem:key=>key==='readx.subtitles'?saved:null});
-    r.dispatch({type:'pastePlay'});
-    await tick();
-    const [job]=r.workers;
-    job.send({total:1,backend:'wasm'});
-    job.send({completed:1,passageEnd:0,pcm:new Int16Array(24000)});
+    const r=captionPlayer(clipboardMode('manual'),saved);
+    r.dispatch({type:'pastePlay',captionTabId:42});
+    await r.prepare();
     assert.equal(r.state().mode,'playing');
-    assert.equal(r.state().subtitles,saved!=='false');
-    assert.equal(r.state().caption,saved==='false'?'':'First line.');
+    assert.equal(r.state().subtitles,saved==='true');
+    assert.equal(r.state().caption,saved==='true'?'First line.':'');
+    assert.equal(r.overlays().length,saved==='true'?1:0);
   }
 });
 
@@ -620,7 +701,7 @@ test('a failed automatic lookup keeps the number for an explicit retry and clear
   await tick();
   assert.equal(r.state().mode,'error');
   assert.equal(r.state().id,onOpen.value);
-  r.dispatch(onOpen);
+  r.dispatch({...onOpen,previousId:onOpen.value});
   assert.equal(r.requests.length,1);
   r.dispatch({type:'play',value:onOpen.value});
   assert.equal(r.requests.length,2);

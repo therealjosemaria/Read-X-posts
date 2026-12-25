@@ -16,13 +16,13 @@ function pasteCopiedId() {
     event.stopImmediatePropagation();
     id=PostLink.id(event.clipboardData?.getData('text/plain'));
   }
-  document.addEventListener('paste',capture,true);
+  document.addEventListener('paste',capture,{capture:true,once:true});
   try {
     document.execCommand('paste');
     if (id===undefined) throw Error('Paste unavailable');
     return id;
   } finally {
-    document.removeEventListener('paste',capture,true);
+    document.removeEventListener('paste',capture,{capture:true});
   }
 }
 

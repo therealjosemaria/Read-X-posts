@@ -27,15 +27,23 @@ async function insertOverlay(tabId) {
   } catch {return false;} // Restricted, closed or no longer authorized.
 }
 async function dispatch(command) {
+  if (command.type==='toolbar') {
+    // A toolbar click can reuse grants, never request new ones. Do this
+    // inside the same queue as Stop, Play and previous toolbar clicks.
+    if (pendingFill || pasteJob || !await chrome.permissions.contains({permissions:['clipboardRead']})) {
+      return {showPlayer:true};
+    }
+    if (!await chrome.permissions.contains(captionAccess)) delete command.captionTabId;
+  }
   if (command.type==='subtitles' && command.value===false) {
     try {await chrome.permissions.remove(captionAccess);} catch {}
   }
   const contexts=await chrome.runtime.getContexts({contextTypes:['OFFSCREEN_DOCUMENT']});
   if (!contexts.length) {
-    if (command.type!=='play' && !clipboardActions.has(command.type) && !(command.type==='subtitles' && command.value)) return {mode:'idle'};
+    if (command.type!=='play' && command.type!=='toolbar' && !clipboardActions.has(command.type) && !(command.type==='subtitles' && command.value)) return {mode:'idle'};
     await chrome.offscreen.createDocument({
       url:'player.html', reasons:['WORKERS','BLOBS','AUDIO_PLAYBACK','CLIPBOARD','LOCAL_STORAGE'],
-      justification:'Complete an approved paste or save the copied-link setting after the popup closes. Generate speech locally and play it in the background.'
+      justification:'Read a copied link once on an approved toolbar click or paste. Save the preference, generate speech locally and play in the background.'
     });
   }
   if (clipboardActions.has(command.type) && pasteJob?.cancelled) return {pasteError:'Paste cancelled.'};
@@ -43,6 +51,7 @@ async function dispatch(command) {
 }
 const amber={background:'#ffb400',foreground:'#181204'};
 const blue={background:'#086bb5',foreground:'#ffffff'};
+const red={background:'#b91c36',foreground:'#ffffff'};
 const clearBadge={text:'',title:'Read X posts'};
 
 // Keep the badge within four characters. Hover shows the full time and phase.
@@ -52,7 +61,10 @@ function countdown(seconds,phase,colors) {
     seconds<=999*60 ? Math.ceil(seconds/60)+'m' : Math.ceil(seconds/3600)+'h';
   return {text,title:'Read X posts · '+phase+' · '+clock+' left',colors};
 }
-function badgeFor({mode,remaining,duration,position,rate=1}) {
+function badgeFor({mode,remaining,duration,position,rate=1,id}) {
+  if (mode==='error' && id && directToolbar) {
+    return {text:'!',title:'Read X posts · Could not read post · Right-click to show player',colors:red};
+  }
   if (mode==='loading') return {text:'…',title:'Read X posts · Loading post…',colors:amber};
   if (mode==='buffering') {
     if (!Number.isFinite(remaining)) return {text:'…',title:'Read X posts · Estimating time…',colors:amber};
@@ -73,10 +85,11 @@ function badgeFor({mode,remaining,duration,position,rate=1}) {
 let pending=Promise.resolve(),timer,lastBadge;
 function updateBadge(state) {
   const badge=badgeFor(state);
-  const {text,title,colors}=badge;
+  const {text,colors}=badge;
+  const title=directToolbar && colors!==red ? badge.title+' · Right-click for controls' : badge.title;
   clearTimeout(timer);
   // The popup polls independently. A paused badge stays put without polling.
-  if (text && state.mode!=='paused') timer=setTimeout(()=>enqueue({type:'state'}),1000);
+  if (text && state.mode!=='paused' && state.mode!=='error') timer=setTimeout(()=>enqueue({type:'state'}),1000);
   if (title===lastBadge?.title) return;
   const changes=[];
   if (colors && colors!==lastBadge?.colors) {
@@ -85,8 +98,8 @@ function updateBadge(state) {
   }
   if (text!==lastBadge?.text) changes.push(chrome.action.setBadgeText({text}));
   changes.push(chrome.action.setTitle({title}));
-  lastBadge=badge;
-  Promise.all(changes).catch(()=>{if (lastBadge===badge) lastBadge=undefined;});
+  const shown=lastBadge={...badge,title};
+  Promise.all(changes).catch(()=>{if (lastBadge===shown) lastBadge=undefined;});
 }
 
 function enqueue(command,reply,tab) {
@@ -136,6 +149,44 @@ async function clipboardAction(command) {
   }
 }
 
+// Chrome 116–126 cannot reliably open a popup on demand for ordinary
+// installs. Leave the manifest popup in place there.
+const directToolbar=!!chrome.action.openPopup &&
+  Number(/Chrome\/(\d+)/.exec(globalThis.navigator?.userAgent)?.[1])>=127;
+let openingPlayer;
+function showPlayer(windowId) {
+  if (openingPlayer) return openingPlayer;
+  openingPlayer=(async()=>{
+    if (directToolbar) await chrome.action.setPopup({popup:'reader.html'});
+    try {
+      await chrome.action.openPopup(Number.isInteger(windowId)?{windowId}:{});
+    } finally {
+      if (directToolbar) await chrome.action.setPopup({popup:''});
+    }
+  })().finally(()=>{openingPlayer=null;});
+  return openingPlayer;
+}
+if (directToolbar) {
+  // An assigned popup suppresses action.onClicked. Only assign it for a
+  // deliberate controls request, first use or a manual-paste fallback.
+  const enableClicks=()=>chrome.action.setPopup({popup:''});
+  // Chrome restores the manifest's popup when it starts a new session.
+  chrome.runtime.onStartup.addListener(enableClicks);
+  chrome.action.onClicked.addListener(({id,windowId})=>{
+    enqueue({type:'toolbar',captionTabId:id},result=>{
+      if (result.showPlayer || result.mode==='error') showPlayer(windowId).catch(()=>{});
+    });
+  });
+  chrome.runtime.onInstalled.addListener(()=>{
+    enableClicks();
+    // Request a text triangle so it follows the system menu color in both themes.
+    chrome.contextMenus.create({id:'show-player',title:'▶\uFE0E\u2002Show player',contexts:['action']});
+  });
+  chrome.contextMenus.onClicked.addListener(({menuItemId},tab)=>{
+    if (menuItemId==='show-player') showPlayer(tab?.windowId).catch(()=>{});
+  });
+}
+
 // Paste alone needs a field to fill. If Chrome closed that field to ask for
 // permission, return just the validated ID to the next popup, briefly. No Play.
 async function restoreField(sender,id) {
@@ -148,11 +199,13 @@ async function restoreField(sender,id) {
   const fill=pendingFill={id};
   setTimeout(()=>{if (pendingFill===fill) pendingFill=null;},15000);
   // Older Chrome versions need a manual toolbar click to show the field.
-  try {await chrome.action.openPopup();} catch {}
+  try {await showPlayer();} catch {}
 }
 chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   if (message.target!=='readx' || sender.id!==chrome.runtime.id) return;
   const {type}=message.command;
+  // Only a browser action click can initiate a background clipboard check.
+  if (type==='toolbar') return;
   if (type==='overlay') {
     const {tabId}=message.command;
     if (sender.url!==chrome.runtime.getURL('player.html') || !Number.isInteger(tabId) || tabId<0) return;
@@ -177,10 +230,10 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
     });
     return true;
   }
-  if (type==='state' && message.command.opening && pendingFill && sender.url===chrome.runtime.getURL('reader.html')) {
-    const pasteId=pendingFill.id;
+  if (type==='state' && message.command.opening && sender.url===chrome.runtime.getURL('reader.html')) {
+    const pasteId=pendingFill?.id;
     pendingFill=null;
-    enqueue(message.command,state=>reply({...state,pasteId}));
+    enqueue(message.command,state=>reply({...state,pasteId,controlsOnly:directToolbar}));
     return true;
   }
   if (['play','stop','cancelPaste'].includes(type)) {

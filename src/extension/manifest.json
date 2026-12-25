@@ -1,12 +1,12 @@
 {
   "manifest_version": 3,
   "name": "Read X posts",
-  "version": "0.16.6",
+  "version": "0.16.7",
   "minimum_chrome_version": "116",
   "cross_origin_opener_policy": {"value": "same-origin"},
   "cross_origin_embedder_policy": {"value": "require-corp"},
-  "description": "Read public X posts aloud. After setup, copy a link and click the icon. Temporary tab access is only for floating subtitles.",
-  "permissions": ["offscreen", "activeTab"],
+  "description": "Copy a public X post link and click to listen. Right-click for controls. Temporary tab access is only for floating subtitles.",
+  "permissions": ["offscreen", "activeTab", "contextMenus"],
   "optional_permissions": ["clipboardRead", "scripting"],
   "icons": {
     "16": "icons/16.png",

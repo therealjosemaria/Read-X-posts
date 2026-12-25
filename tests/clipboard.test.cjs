@@ -97,7 +97,7 @@ test('an edit supersedes the pending clipboard read even if cleared',async t=>{
   assert.equal(p.field.value,'');
 });
 test('reopening during preparation restores progress without a clipboard read',async t=>{
-  const p=await setup(t,{state:{mode:'buffering',id:'555',prepared:45,remaining:76,rate:2}});
+  const p=await setup(t,{state:{controlsOnly:true,mode:'buffering',id:'555',prepared:45,remaining:76,rate:2}});
   assert.equal(p.reads(),0);
   assert.equal(p.field.value,'https://x.com/i/status/555');
   assert.equal(p.doc.querySelector('progress').value,45);
@@ -115,24 +115,24 @@ test('popup shortcuts move one step, never wrap or repeat',async t=>{
   for (const n of [1.5,1.25,1,1]) {press('<');assert.equal(value(),n);}
 });
 
-test('popup subtitles default on and remember an opt-out without triggering playback or scripting',async t=>{
+test('popup subtitles default off and remember an opt-in without triggering playback or scripting',async t=>{
   const storage=new Map();
   const p=await setup(t,{storage});
   const toggle=p.doc.querySelector('#subtitles');
-  assert.equal(toggle.getAttribute('aria-pressed'),'true');
+  assert.equal(toggle.getAttribute('aria-pressed'),'false');
   assert.equal(p.doc.querySelector('#caption').hidden,true);
   assert.deepEqual(p.requests,[]);
   assert.deepEqual(p.queries,[]);
   await toggle.onclick();
-  assert.equal(toggle.getAttribute('aria-pressed'),'false');
-  assert.equal(storage.get('readx.subtitles'),'false');
+  assert.equal(toggle.getAttribute('aria-pressed'),'true');
+  assert.equal(storage.get('readx.subtitles'),'true');
   assert.deepEqual(p.calls,['state','subtitles']);
   const reopened=await setup(t,{storage});
   const again=reopened.doc.getElementById('subtitles');
-  assert.equal(again.getAttribute('aria-pressed'),'false');
-  await again.onclick();
   assert.equal(again.getAttribute('aria-pressed'),'true');
-  assert.equal(storage.get('readx.subtitles'),'true');
+  await again.onclick();
+  assert.equal(again.getAttribute('aria-pressed'),'false');
+  assert.equal(storage.get('readx.subtitles'),'false');
   assert.deepEqual(reopened.requests,[]);
   assert.deepEqual(reopened.queries,[]);
 });
@@ -149,7 +149,7 @@ test('Space cannot duplicate or cancel an automatic lookup',async t=>{
   assert.deepEqual(p.calls,['state','play']);
 });
 test('Space toggles playback from link, speed and subtitle controls without repeats',async t=>{
-  const p=await setup(t,{state:{mode:'playing',id:'555'}});
+  const p=await setup(t,{state:{controlsOnly:true,mode:'playing',id:'555'}});
   assert.equal(space(p,p.field,{metaKey:true}),true);
   assert.equal(space(p,p.field,{isComposing:true}),true);
   assert.equal(space(p,p.field),false);
@@ -162,7 +162,7 @@ test('Space toggles playback from link, speed and subtitle controls without repe
   assert.deepEqual(p.calls,['state','pause','resume','pause']);
 });
 test('Space skips buffering and replays completed audio',async t=>{
-  const p=await setup(t,{state:{mode:'buffering',id:'123456789',remaining:5}});
+  const p=await setup(t,{state:{controlsOnly:true,mode:'buffering',id:'123456789',remaining:5}});
   space(p,p.doc.querySelector('#listen'));
   assert.deepEqual(p.calls,['state']);
   const done=await setup(t,{state:{mode:'done',id:'123456789'}});
@@ -238,12 +238,12 @@ test('loading and buffering show a single preparation bar',async t=>{
 });
 test('preparation identifies the selected processor alongside the countdown',async t=>{
   for (const [backend,label] of [['webgpu','GPU + CPU'],['wasm','CPU']]) {
-    const {doc}=await setup(t,{state:{mode:'buffering',backend,prepared:20,remaining:22}});
+    const {doc}=await setup(t,{state:{controlsOnly:true,mode:'buffering',backend,prepared:20,remaining:22}});
     assert.equal(doc.querySelector('#status').textContent,'Preparing on '+label+' · About 0:22 left');
   }
 });
 test('prepared audio displays a seekable timeline with current and total time',async t=>{
-  const {doc,w,calls}=await setup(t,{state:{mode:'paused',id:'123456789',duration:180,position:45}});
+  const {doc,w,calls}=await setup(t,{state:{controlsOnly:true,mode:'paused',id:'123456789',duration:180,position:45}});
   const bar=doc.querySelector('#progress');
   assert.equal(bar.disabled,false);
   assert.equal(bar.value,'250');
@@ -350,7 +350,7 @@ test('autoplay defaults on, persists locally, and sends the choice with a new po
   assert.equal(q.doc.querySelector('#shortcuts').hidden,true);
 });
 test('changing automatic playback while buffering keeps the countdown and current post',async t=>{
-  const p=await setup(t,{state:{mode:'buffering',id:'555',remaining:76,autoplay:true}});
+  const p=await setup(t,{state:{controlsOnly:true,mode:'buffering',id:'555',remaining:76,autoplay:true}});
   assert.equal(p.doc.querySelector('#autoplay').checked,true);
   p.doc.querySelector('#autoplay').click();
   await tick();
@@ -360,7 +360,7 @@ test('changing automatic playback while buffering keeps the countdown and curren
   assert.equal(p.doc.querySelector('#autoplay').checked,false);
 });
 test('a ready post survives reopening, skips the clipboard and plays on Space',async t=>{
-  const p=await setup(t,{state:{mode:'ready',id:'555',duration:88,position:0,autoplay:false}});
+  const p=await setup(t,{state:{controlsOnly:true,mode:'ready',id:'555',duration:88,position:0,autoplay:false}});
   assert.equal(p.reads(),0);
   assert.equal(p.doc.querySelector('#listen').textContent,'Play');
   assert.equal(p.doc.querySelector('#progress').disabled,false);
@@ -373,7 +373,7 @@ test('a ready post survives reopening, skips the clipboard and plays on Space',a
 });
 
 test('the popup distinguishes a GPU check from verified GPU preparation',async t=>{
-  const {doc}=await setup(t,{state:{mode:'buffering',backend:'checking',remaining:null}});
+  const {doc}=await setup(t,{state:{controlsOnly:true,mode:'buffering',backend:'checking',remaining:null}});
   assert.equal(doc.querySelector('#status').textContent,'Checking GPU…');
   assert.equal(doc.querySelector('#listen').textContent,'Cancel');
 });
@@ -408,7 +408,7 @@ test('first open offers Enable & Play without reading before approval',async t=>
 });
 
 test('Paste & Play survives popup destruction during permission approval, exactly once',async t=>{
-  const storage=new Map([['readx.autoplay','false']]);
+  const storage=new Map([['readx.autoplay','false'],['readx.subtitles','true']]);
   const p=await setup(t,{storage});
   p.doc.querySelector('#speedChoices button[value="1.5"]').click();
   await tick();
@@ -459,7 +459,7 @@ test('edits cancel a pending approval without reading or overwriting the new lin
   assert.equal(p.field.value,'https://x.com/other/status/6789');
   assert.equal(p.reads(),0);
   assert.deepEqual(p.background.lookups,[]);
-  assert.deepEqual(p.removed,[['clipboardRead'],['scripting']]);
+  assert.deepEqual(p.removed,[['clipboardRead']]);
   assert.equal(p.doc.getElementById('listen').disabled,false);
 });
 
@@ -536,7 +536,7 @@ test('clipboard and playback settings are independent switches inside the questi
 
 test('switching automatic lookup on and off never interrupts a session',async t=>{
   const storage=new Map([['readx.clipboardMode','manual']]);
-  const state={mode:'paused',id:'555',position:2,duration:8};
+  const state={controlsOnly:true,mode:'paused',id:'555',position:2,duration:8};
   const p=await setup(t,{storage,state});
   openSettings(p);
   p.doc.getElementById('autoFill').click();
@@ -545,7 +545,7 @@ test('switching automatic lookup on and off never interrupts a session',async t=
   assert.equal(p.field.value,'https://x.com/i/status/555');
   assert.equal(storage.get('readx.clipboardMode'),'onOpen');
   assert.deepEqual(p.calls,['state','enableAutoFill']);
-  assert.deepEqual(p.requests,[['clipboardRead','scripting']]);
+  assert.deepEqual(p.requests,[['clipboardRead']]);
   const reopened=await setup(t,{storage,state});
   assert.equal(reopened.reads(),0);
   openSettings(reopened);
@@ -573,7 +573,7 @@ test('an old fill-only grant cannot implicitly authorize external lookups',async
 
 test('the toolbar grants activeTab, with optional scripting and no persistent host access',()=>{
   const manifest=JSON.parse(src('manifest.json'));
-  assert.deepEqual(manifest.permissions.sort(),['activeTab','offscreen']);
+  assert.deepEqual(manifest.permissions.sort(),['activeTab','contextMenus','offscreen']);
   assert.deepEqual(manifest.optional_permissions.sort(),['clipboardRead','scripting']);
   for (const key of ['host_permissions','optional_host_permissions','content_scripts']) assert.ok(!(key in manifest));
   assert.equal(manifest.content_security_policy.extension_pages.match(/connect-src [^;]*/)[0],
@@ -660,7 +660,7 @@ test('declining clipboard permission does not read anything or start a lookup',a
   p.doc.getElementById('autoFill').click();
   await tick();
   assert.equal(storage.get('readx.clipboardMode'),'manual');
-  assert.deepEqual(p.requests,[['clipboardRead','scripting'],['clipboardRead','scripting']]);
+  assert.deepEqual(p.requests,[['clipboardRead'],['clipboardRead']]);
   assert.equal(p.reads(),0);
   assert.deepEqual(p.calls,['state','pastePlay','enableAutoFill']);
   assert.deepEqual(p.background.documents,[]);
@@ -756,7 +756,7 @@ test('revoked clipboard access never triggers a permission prompt on open',async
 });
 
 test('Stop drops the current post link without looking at the active tab',async t=>{
-  const p=await setup(t,{storage:new Map(),state:{mode:'paused',id:'123',position:3,duration:10}});
+  const p=await setup(t,{storage:new Map(),state:{controlsOnly:true,mode:'paused',id:'123',position:3,duration:10}});
   p.doc.getElementById('stop').click();
   await tick();
   assert.equal(p.field.value,'');
@@ -765,7 +765,7 @@ test('Stop drops the current post link without looking at the active tab',async 
 });
 
 test('one subtitle control covers both views and asks for a target only on a playback gesture',async t=>{
-  const p=await setup(t,{storage:new Map(),state:{mode:'playing',id:'123',position:3,duration:10,caption:'A phrase'}});
+  const p=await setup(t,{storage:new Map([['readx.subtitles','true']]),state:{controlsOnly:true,mode:'playing',id:'123',position:3,duration:10,caption:'A phrase'}});
   assert.deepEqual(p.queries,[]);
   assert.deepEqual(p.requests,[]);
   assert.equal(p.doc.getElementById('floatSubtitles'),null);
@@ -782,12 +782,12 @@ test('one subtitle control covers both views and asks for a target only on a pla
 });
 
 test('Play captures a single tab for the player and only the player can request the overlay',async t=>{
-  const p=await setup(t,{storage:new Map()});
+  const p=await setup(t,{storage:new Map([['readx.subtitles','true']])});
   pasteEvent(p,link);
   p.doc.getElementById('listen').click();
   const cmd=p.commands.at(-1);
   assert.equal(cmd.float,true);
-  const r=pasteWorker(p.w.chrome.permissions,()=>link,p.w.chrome);
+  const r=pasteWorker(p.w.chrome.permissions,()=>link,{...p.w.chrome,localStorage:p.w.localStorage});
   assert.equal((await r.send(cmd)).mode,'loading');
   assert.deepEqual(p.requests,[['scripting']]);
   assert.deepEqual(p.queries,[{active:true,currentWindow:true}]);
@@ -802,9 +802,9 @@ test('Play captures a single tab for the player and only the player can request 
 });
 
 test('no scripting grant or restricted page still allows audio and inline subtitles',async t=>{
-  const p=await setup(t,{storage:new Map(),allow:false});
+  const p=await setup(t,{storage:new Map([['readx.subtitles','true']]),allow:false});
   p.w.chrome.scripting.executeScript=async()=>{throw Error('Restricted page');};
-  const r=pasteWorker(p.w.chrome.permissions,()=>link,p.w.chrome);
+  const r=pasteWorker(p.w.chrome.permissions,()=>link,{...p.w.chrome,localStorage:p.w.localStorage});
   const state=await r.send({type:'play',value:'123456789',float:true});
   assert.equal(state.mode,'loading');
   assert.equal(state.subtitles,true);
@@ -832,7 +832,7 @@ test('a failed paste preserves scripting already in use for subtitles',async t=>
 
 test('automatic playback uses an existing scripting grant without requesting permission again',async t=>{
   for (const scripting of [true,false]) {
-    const p=await setup(t);
+    const p=await setup(t,{storage:new Map([['readx.clipboardMode','onOpen'],['readx.subtitles','true']])});
     if (scripting) p.grants.add('scripting');
     const background=pasteWorker(p.w.chrome.permissions,()=>assert.fail('Do not reread the clipboard'),{
       localStorage:p.w.localStorage,tabs:p.w.chrome.tabs,scripting:p.w.chrome.scripting
@@ -860,9 +860,9 @@ test('closing, editing or disabling during a delayed clipboard read cancels the 
   }
 });
 
-test('opening an active post never checks a newer clipboard link',async t=>{
+test('Show player never checks a newer clipboard link or changes playback',async t=>{
   for (const mode of ['playing','loading','buffering','paused','ready']) {
-    const p=await setup(t,{state:{mode,id:'555',duration:15,position:5}});
+    const p=await setup(t,{state:{controlsOnly:true,mode,id:'555',duration:15,position:5}});
     assert.equal(p.reads(),0);
     assert.equal(p.field.value,'https://x.com/i/status/555');
     assert.deepEqual(p.calls,['state']);
@@ -877,4 +877,23 @@ test('Paste & Play from the menu remains a one-time action before setup',async t
   assert.equal(p.grants.has('clipboardRead'),false);
   assert.equal(storage.has('readx.clipboardMode'),false);
   assert.deepEqual(p.background.lookups,['https://x.com/i/status/123456789']);
+});
+
+test('older toolbar popups replace any current post only for a new, supported post ID',async t=>{
+  for (const mode of ['loading','buffering','playing','paused','ready']) {
+    const state={mode,id:'555',duration:15,position:5,rate:2};
+    for (const data of ['https://x.com/example/status/555/video/1?s=20','notes',link]) {
+      const p=await setup(t,{state,clipboard:()=>data});
+      assert.equal(p.reads(),1);
+      assert.deepEqual(p.calls,data===link?['state','play']:['state']);
+      if (data===link) {
+        assert.equal(p.commands[1].previousId,'555');
+        assert.equal(p.commands[1].speed,1);
+        assert.equal(p.commands[1].value,'123456789');
+      } else {
+        assert.equal(p.field.value,'https://x.com/i/status/555');
+        assert.equal(p.doc.querySelector('#speedChoices [aria-pressed=true]').value,'2');
+      }
+    }
+  }
 });

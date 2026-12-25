@@ -8,8 +8,11 @@ const readxPlayer=(()=>{
   let total=0,completed=0,due=0,backend='',gpuFailed=false,watchdog;
   const msPerToken={wasm:0,webgpu:0};
 
-  let subtitles=true, cues=[], overlay, lastCaption, captionTab, overlayRequested=false;
-  try {subtitles=localStorage.getItem('readx.subtitles')!=='false';} catch {}
+  let subtitles=location.protocol!=='chrome-extension:', cues=[], overlay, lastCaption, captionTab, overlayRequested=false;
+  try {
+    const saved=localStorage.getItem('readx.subtitles');
+    if (saved!=null) subtitles=saved==='true';
+  } catch {}
   const popups=new Set();
 
   // Anchor every passage to its actual sample offset. Within a long passage,
@@ -254,7 +257,23 @@ const readxPlayer=(()=>{
       if (request===lookup) request=null;
     }
   }
-  function dispatch({type,value,speed,autoplay:automatic,captionTabId,enableOnOpen,fromClipboard}) {
+  function dispatch({type,value,speed,autoplay:automatic,captionTabId,enableOnOpen,fromClipboard,previousId}) {
+    if (type==='toolbar') {
+      // The worker checks the Chrome grant. Check the saved preference here,
+      // where the paste, comparison and player handoff can be synchronous.
+      let copied,playWhenReady;
+      try {
+        if (localStorage.getItem('readx.clipboardMode')!=='onOpen') return {showPlayer:true};
+        playWhenReady=localStorage.getItem('readx.autoplay')!=='false';
+        copied=pasteCopiedId();
+      } catch {return {showPlayer:true};}
+      if (!copied || copied===id) {
+        return {showPlayer:['idle','error','done','ready','paused'].includes(mode)};
+      }
+      const result=dispatch({type:'play',value:copied,previousId:id,fromClipboard:true,
+        speed:1,autoplay:playWhenReady,captionTabId:subtitles?captionTabId:undefined});
+      return {...result,showPlayer:!playWhenReady};
+    }
     if (type==='enableAutoFill' || (type==='pastePlay' && enableOnOpen)) {
       // Chrome may have closed the popup to ask for permission. Save the
       // decision here, even if the clipboard contains no supported link.
@@ -265,11 +284,13 @@ const readxPlayer=(()=>{
       return {...result,autoFill:true};
     }
     if (fromClipboard) {
-      // A different popup may have started a post while the clipboard read
-      // was pending. Check again before applying even a speed or tab change.
+      // Only replace the post that was current when this click began. A
+      // delayed read must not undo Stop or displace a newer selection.
       let allowed=false;
       try {allowed=localStorage.getItem('readx.clipboardMode')==='onOpen';} catch {}
-      if (!allowed || type!=='play' || value===id || !['idle','done','error'].includes(mode)) {
+      const stale=previousId===undefined ? !['idle','done','error'].includes(mode) : previousId!==id;
+      if (!allowed || stale || type!=='play' || value===id || !value ||
+          PostLink.id('https://x.com/i/status/'+value)!==value) {
         return dispatch({type:'state'});
       }
     }

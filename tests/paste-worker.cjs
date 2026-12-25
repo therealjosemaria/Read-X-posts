@@ -5,9 +5,9 @@ const src=file=>fs.readFileSync(require.resolve('../src/extension/'+file),'utf8'
 
 // Run both extension contexts independently of the popup, with a synthetic
 // clipboard and a lookup that stays pending so no network or audio is needed.
-module.exports=function pasteWorker(permissions,clipboard,{localStorage,popupOpen=()=>true,openPopup=()=>{},documentId,createError=false,tabs,scripting}={}) {
-  let workerListener,playerListener;
-  const lookups=[],documents=[],badges=[],timers=[],commands=[];
+module.exports=function pasteWorker(permissions,clipboard,{localStorage,popupOpen=()=>true,openPopup=()=>{},documentId,createError=false,tabs,scripting,chromeVersion=116}={}) {
+  let workerListener,playerListener,toolbarClick,menuClick,install,startup;
+  const lookups=[],documents=[],badges=[],timers=[],commands=[],menus=[],popups=[];
   const runtime={id:'test',getURL:file=>'chrome-extension://test/'+file};
   function createPlayer(options) {
     if (createError) throw Error('Could not create offscreen document');
@@ -31,17 +31,26 @@ module.exports=function pasteWorker(permissions,clipboard,{localStorage,popupOpe
     });
   }
   vm.runInNewContext(src('worker.js'),{
+    navigator:{userAgent:'Chrome/'+chromeVersion+'.0.0.0'},
     setTimeout(fn,ms){timers.push({fn,ms});},clearTimeout(){},
     chrome:{
       permissions,tabs,scripting,
       offscreen:{createDocument:createPlayer},
+      contextMenus:{
+        create(item){menus.push(structuredClone(item));},
+        onClicked:{addListener(fn){menuClick=fn;}}
+      },
       action:{
         openPopup,
+        async setPopup({popup}){popups.push(popup);},
+        onClicked:{addListener(fn){toolbarClick=fn;}},
         async setBadgeText({text}){badges.push(text);},
         async setTitle(){},setBadgeBackgroundColor(){},setBadgeTextColor(){}
       },
       runtime:{
         ...runtime,
+        onStartup:{addListener(fn){startup=fn;}},
+        onInstalled:{addListener(fn){install=fn;}},
         onMessage:{addListener(fn){workerListener=fn;}},
         async getContexts({documentIds,contextTypes,documentUrls}){
           if (documentIds?.[0] || (contextTypes?.[0]==='POPUP' && documentUrls?.[0]===runtime.getURL('reader.html'))) {
@@ -62,5 +71,5 @@ module.exports=function pasteWorker(permissions,clipboard,{localStorage,popupOpe
       if (!workerListener({target:'readx',command},sender,reply)) reply(undefined);
     });
   }
-  return {send,lookups,documents,badges,timers,commands};
+  return {send,lookups,documents,badges,timers,commands,menus,popups,toolbarClick,menuClick,install,startup};
 };

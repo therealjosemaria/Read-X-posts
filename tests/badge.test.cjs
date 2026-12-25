@@ -6,7 +6,7 @@ const vm=require('node:vm');
 const source=fs.readFileSync(require.resolve('../src/extension/worker.js'),'utf8');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
-async function setup(initial) {
+async function setup(initial,toolbar=false) {
   let listener,state=initial,callback,created=0;
   const badge=[],titles=[],commands=[],removed=[],backgrounds=[],foregrounds=[];
   const chrome={
@@ -36,8 +36,15 @@ async function setup(initial) {
     },
     offscreen:{async createDocument(){created++;state={mode:'idle'};}}
   };
+  if (toolbar) {
+    const event={addListener(){}};
+    chrome.action.openPopup=async()=>{};
+    chrome.action.onClicked=event;
+    chrome.runtime.onStartup=chrome.runtime.onInstalled=event;
+    chrome.contextMenus={onClicked:event};
+  }
   vm.runInNewContext(source,{
-    chrome,clearTimeout:()=>{callback=null;},
+    chrome,navigator:{userAgent:'Chrome/144.0.0.0'},clearTimeout:()=>{callback=null;},
     setTimeout(fn,ms){assert.equal(ms,1000);callback=fn;return 1;}
   });
   await tick();
@@ -47,6 +54,19 @@ async function setup(initial) {
     async poll(next){state=next;assert.ok(callback);callback();await tick();}
   };
 }
+
+test('background errors show a private, non-polling badge and a hint to open controls',async()=>{
+  const r=await setup({mode:'loading'},true);
+  assert.match(r.titles.at(-1),/Right-click for controls/);
+  await r.poll({mode:'error',id:'123456789',error:'Sensitive error detail'});
+  assert.equal(r.badge.at(-1),'!');
+  assert.equal(r.backgrounds.at(-1),'#b91c36');
+  assert.equal(r.polling(),false);
+  assert.match(r.titles.at(-1),/Right-click to show player/);
+  assert.doesNotMatch(r.titles.at(-1),/123456789|Sensitive/);
+  await r.send('stop');
+  assert.equal(r.badge.at(-1),'');
+});
 
 test('dismissing subtitles releases only the optional scripting permission',async()=>{
   const r=await setup({mode:'playing'});
