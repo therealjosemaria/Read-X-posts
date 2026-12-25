@@ -20,7 +20,7 @@ async function dispatch(command) {
 }
 
 const amber={background:'#ffb400',foreground:'#181204'};
-const blue={background:'#086bb5',foreground:'#ffffff'};
+const monochrome={background:'#000000',foreground:'#ffffff'};
 const red={background:'#b91c36',foreground:'#ffffff'};
 const clearBadge={text:'',title:'Read X posts'};
 const rates=[1,1.2,1.5,2];
@@ -40,62 +40,145 @@ function badgeFor({mode,remaining,duration,position,rate=1,id}) {
       return countdown(Math.ceil(remaining),'Preparing',amber);
     }
     const label=mode==='loading'?'Loading post':remaining===0?'Finishing audio':'Estimating time';
-    return {spin:true,title:'Read X posts · '+label+'…',colors:amber};
+    return {spin:true,text:'',title:'Read X posts · '+label+'…'};
   }
   if (mode==='ready') return {text:'',title:'Read X posts · Ready to play'};
   if (mode==='playing' || mode==='paused') {
     const seconds=Math.ceil((duration-position)/rate);
     if (Number.isFinite(seconds) && seconds>0) {
-      return countdown(seconds,mode==='paused'?'Paused':'Playing',blue);
+      return countdown(seconds,mode==='paused'?'Paused':'Playing',monochrome);
     }
   }
   return clearBadge;
 }
 
-// Chrome uses a single badge at the bottom of the icon. The compact speed
-// label lives above it in a static icon that changes only with playback rate.
+// Chrome's native badge can cover most of the logo. Composite the clock
+// over the lower right of the original artwork, opposite the speed label.
 function rateIcon(rate) {
   const icons=chrome.runtime.getManifest().action.default_icon;
   if (!rate) return icons;
   return Object.fromEntries(Object.keys(icons).map(size=>[size,'icons/'+rate+'x-'+size+'.png']));
 }
-const frames=['◐','◓','◑','◒'];
+
+// Decode only packaged assets, once per speed. Never fetch on each tick.
+const artwork=new Map();
+async function loadArtwork(rate) {
+  if (artwork.has(rate)) return artwork.get(rate);
+  const images=await Promise.all(Object.entries(rateIcon(rate)).map(async ([size,path])=>{
+    const file=await fetch(chrome.runtime.getURL(path));
+    return [Number(size),await createImageBitmap(await file.blob())];
+  }));
+  artwork.set(rate,images);
+  return images;
+}
+
+function overLogo(images,draw) {
+  const imageData={};
+  for (const [size,image] of images) {
+    const ctx=new OffscreenCanvas(size,size).getContext('2d');
+    ctx.drawImage(image,0,0);
+    ctx.scale(size/16,size/16);
+    draw(ctx,size);
+    imageData[size]=ctx.getImageData(0,0,size,size);
+  }
+  return imageData;
+}
+
+// Three-bit rows for the 1x display. The colon uses a single column.
+// At higher densities the canvas has enough pixels for smooth text.
+const clockDigits={
+  0:[7,5,5,5,7],1:[2,6,2,2,7],2:[7,1,7,4,7],3:[7,1,7,1,7],4:[5,5,7,1,1],
+  5:[7,4,7,1,7],6:[7,4,7,5,7],7:[7,1,2,2,2],8:[7,5,7,5,7],9:[7,5,7,1,7],
+  ':':[0,1,0,1,0],s:[0,3,4,2,6],m:[0,0,7,7,5],h:[4,4,7,5,5]
+};
+function drawClock(ctx,size,{text,colors}) {
+  ctx.font='bold 7px Arial, sans-serif';
+  const width=size===16 ? text.length*4-1-(text.includes(':')?2:0) :
+    Math.min(14,Math.ceil(ctx.measureText(text).width));
+  ctx.fillStyle=colors.background;
+  ctx.globalAlpha=colors===amber ? .92 : .8;
+  const left=Math.max(0,14-width);
+  ctx.fillRect(left,9,16-left,7);
+  ctx.globalAlpha=1;
+  ctx.fillStyle=colors.foreground;
+  if (size!==16) {
+    ctx.textAlign='right';
+    ctx.fillText(text,15.6,15,width);
+    return;
+  }
+  let x=15-width;
+  for (const ch of text) {
+    const columns=ch===':'?1:3;
+    clockDigits[ch].forEach((bits,y)=>{
+      for (let i=0;i<columns;i++) if (bits & (1<<i)) ctx.fillRect(x+columns-1-i,10+y,1,1);
+    });
+    x+=columns+1;
+  }
+}
+
+const ringFrames=[];
+function ringFrame(images,index) {
+  return ringFrames[index] ??= overLogo(images,ctx=>{
+    const start=index*Math.PI/6;
+    ctx.lineWidth=1.5;
+    ctx.strokeStyle='#1d9bf0';
+    ctx.lineCap='round';
+    ctx.beginPath();
+    ctx.arc(8,8,6.5,start,start+Math.PI*1.55);
+    ctx.stroke();
+  });
+}
+
 let pending=Promise.resolve(),timer,spinner,lastBadge;
-function updateBadge(state) {
+async function updateBadge(state) {
   const badge=badgeFor(state);
-  const rate=badge!==clearBadge && badge.colors!==red && state.mode!=='loading' ?
+  const {colors,spin}=badge;
+  const rate=badge!==clearBadge && colors!==red && !spin ?
     (rates.includes(state.rate) ? state.rate : 1) : undefined;
   const title=badge.title+(rate ? ' · '+rate+'×' : '');
-  const {colors,spin}=badge;
   clearTimeout(timer);
   if ((spin || badge.text) && state.mode!=='paused' && state.mode!=='error') {
     timer=setTimeout(()=>enqueue({type:'state'}),1000);
   }
   if (title===lastBadge?.title) return;
-  const changes=[];
-  // Rotate the badge while waiting for a real estimate. Do not poll the
-  // audio engine, decode images or fetch anything for individual frames.
-  if (spin && !spinner) {
-    let index=0;
-    spinner=setInterval(()=>{
-      index=(index+1)%frames.length;
-      chrome.action.setBadgeText({text:frames[index]}).catch(()=>{});
-    },200);
-  } else if (!spin && spinner) {
+  if (!spin && spinner) {
     clearInterval(spinner);
     spinner=undefined;
   }
-  if (colors && colors!==lastBadge?.colors) {
+
+  let nativeText=colors===red ? '!' : '';
+  try {
+    if (spin && !spinner) {
+      const images=await loadArtwork();
+      let index=0;
+      await chrome.action.setIcon({imageData:ringFrame(images,index)});
+      const interval=spinner=setInterval(()=>{
+        if (spinner!==interval) return;
+        index=(index+1)%12;
+        chrome.action.setIcon({imageData:ringFrame(images,index)}).catch(()=>{});
+      },80);
+    } else if (rate && badge.text) {
+      if (lastBadge?.rate!==rate || lastBadge.text!==badge.text || lastBadge.colors!==colors || lastBadge.nativeText) {
+        const images=await loadArtwork(rate);
+        await chrome.action.setIcon({imageData:overLogo(images,(ctx,size)=>drawClock(ctx,size,badge))});
+      }
+    } else if (!spin && (!lastBadge || lastBadge.spin || lastBadge.rate!==rate || lastBadge.text)) {
+      await chrome.action.setIcon({path:rateIcon(rate)});
+    }
+  } catch {
+    // If canvas or local image decoding is unavailable, keep playback and
+    // the exact clock functional with Chrome's conventional badge.
+    nativeText=badge.text;
+    await chrome.action.setIcon({path:rateIcon(rate)}).catch(()=>{});
+  }
+  const changes=[chrome.action.setTitle({title})];
+  if (nativeText && (colors!==lastBadge?.colors || !lastBadge?.nativeText)) {
     changes.push(chrome.action.setBadgeBackgroundColor({color:colors.background}),
       chrome.action.setBadgeTextColor({color:colors.foreground}));
   }
-  if (!lastBadge || lastBadge.rate!==rate) changes.push(chrome.action.setIcon({path:rateIcon(rate)}));
-  if (!lastBadge || !!spin!==!!lastBadge.spin || badge.text!==lastBadge.text) {
-    changes.push(chrome.action.setBadgeText({text:spin?frames[0]:badge.text}));
-  }
-  changes.push(chrome.action.setTitle({title}));
-  const shown=lastBadge={...badge,title,rate};
-  return Promise.all(changes).catch(()=>{if (lastBadge===shown) lastBadge=undefined;});
+  if (nativeText!==lastBadge?.nativeText) changes.push(chrome.action.setBadgeText({text:nativeText}));
+  const shown=lastBadge={...badge,title,rate,nativeText};
+  await Promise.all(changes).catch(()=>{if (lastBadge===shown) lastBadge=undefined;});
 }
 
 // Only the document that selected this post receives its playback state.

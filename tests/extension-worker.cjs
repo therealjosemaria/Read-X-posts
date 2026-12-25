@@ -24,6 +24,7 @@ module.exports=function extensionWorker({localStorage,createError=false,tabs}={}
     });
   }
   vm.runInNewContext(src('worker.js'),{
+    ...require('./ring-canvas.cjs')(),
     setTimeout(){return 1;},clearTimeout(){},setInterval(){return 2;},clearInterval(){},
     chrome:{
       tabs,offscreen:{createDocument:createPlayer},

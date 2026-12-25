@@ -21,43 +21,73 @@ const html=fs.readFileSync(path.join(src,'extension/reader.html'),'utf8')
 fs.writeFileSync(path.join(out,'reader.html'),html);
 const manifest=JSON.parse(fs.readFileSync(path.join(out,'manifest.json'),'utf8'));
 fs.mkdirSync(path.join(out,'icons'),{recursive:true});
-function renderIcon(width) {
+function logoSvg(width) {
   // At 16px each black bar is one pixel wide. Align the four mirrored
   // pairs with pixel centers, leaving the middle bar on the symmetry axis.
   // The store expects 16 transparent pixels on each side of the square artwork.
-  const svg=width===128 ? mark.replace('<rect', '<g transform="translate(16 16) scale(.75)"><rect')
+  return width===128 ? mark.replace('<rect', '<g transform="translate(16 16) scale(.75)"><rect')
     .replace('</svg>', '</g></svg>') : width===16 ? mark.replace(/M(32|48|80|96) /g,(_,x)=>
     'M'+(Number(x)+(Number(x)<64 ? -4 : 4))+' ') : mark;
-  return new Resvg(svg,{fitTo:{mode:'width',value:width}}).render().asPng();
+}
+function renderIcon(width) {
+  return new Resvg(logoSvg(width),{fitTo:{mode:'width',value:width}}).render().asPng();
 }
 for (const [size,file] of Object.entries({...manifest.icons,...manifest.action.default_icon})) {
   fs.writeFileSync(path.join(out,file),renderIcon(Number(size)));
 }
 fs.writeFileSync(path.join(out,'../Read-X-posts-icon.png'),renderIcon(512));
 
-// Chrome overlays the lower part of the 16px icon with the countdown.
-// Align the speed to whole pixels, with no dependence on installed fonts.
-const glyphs={
+// Speed is a small overlay on the full-size mark. Snap strokes to whole
+// pixels at 1x so even the decimal point survives at toolbar size.
+const digits={
   '1':['01','11','01','01','01'],
   '2':['111','001','111','100','111'],
   '5':['111','100','111','001','111'],
-  '.':['0','0','0','0','1'],
   'x':['000','000','101','010','101']
 };
-for (const rate of ['1','1.2','1.5','2']) {
-  const letters=Array.from(rate+'x',ch=>glyphs[ch]);
-  const width=letters.reduce((n,letter)=>n+letter[0].length+1,-1);
-  let left=Math.floor((16-width)/2), d='';
-  for (const letter of letters) {
-    letter.forEach((line,y)=>Array.from(line).forEach((pixel,x)=>{
-      if (pixel==='1') d+='M'+(left+x)+' '+(y+1)+'h1v1h-1z';
-    }));
-    left+=letter[0].length+1;
+function pixelLabel(rate) {
+  let d='';
+  function letter(ch,x) {
+    digits[ch].forEach((row,y)=>{
+      for (let i=0;i<row.length;i++) if (row[i]==='1') d+='M'+(x+i)+' '+(y+1)+'h1v1h-1z';
+    });
   }
-  const speedMark=mark.replace('</svg>','<g transform="scale(8)"><rect width="16" height="7" fill="black"/>'+
-    '<path fill="white" d="'+d+'"/></g></svg>');
+  if (rate.includes('.')) {
+    // A narrow leading 1 and lowered decimal point keep 1.2x and 1.5x distinct.
+    d='M0 1h1v5H0zM1 6h1v1H1z';
+    letter(rate[2],2);
+    letter('x',6);
+  } else {
+    letter(rate,rate==='1'?1:0);
+    letter('x',4);
+  }
+  return '<path fill="white" d="'+d+'"/>';
+}
+
+// Use the extra pixels on Retina and scaled displays for smooth numerals.
+// Each glyph is a stroke in the same 16-unit grid as the bitmap alphabet.
+function vectorLabel(rate) {
+  const decimal=rate.includes('.');
+  const two='M0 2.45C0 .8 2.4 .75 2.4 2.32Q2.4 3 .9 4.45L0 5.55H2.45';
+  const five='M2.3 1.35H.3L.1 3.35C3.4 1.85 3 7.1 0 5.18';
+  const one='M.6 2.05 1.45 1.35V5.6';
+  const times='M0 2.65 2 5.55M2 2.65 0 5.55';
+  const digit=(x,d)=>'<path transform="translate('+x+' 0)" d="'+d+'"/>';
+  const value=decimal ? digit(-.05,one)+'<circle cx="2.52" cy="5.48" r=".46" fill="white" stroke="none"/>'+
+    digit(3.55,rate[2]==='2'?two:five) : digit(1,rate==='1'?one:two);
+  return '<g fill="none" stroke="white" stroke-width=".88" stroke-linejoin="round" stroke-linecap="round">'+
+    value+digit(decimal?6.95:4.8,times)+'</g>';
+}
+
+function speedIcon(rate,size) {
+  const width=rate.includes('.') ? 10 : 8;
+  const label='<g transform="scale(8)"><rect width="'+width+'" height="7" fill="black" opacity=".8"/>'+
+    (size===16?pixelLabel(rate):vectorLabel(rate))+'</g>';
+  return logoSvg(size).replace('</svg>',label+'</svg>');
+}
+for (const rate of ['1','1.2','1.5','2']) {
   for (const size of Object.keys(manifest.action.default_icon)) {
-    const icon=new Resvg(speedMark,{fitTo:{mode:'width',value:Number(size)}});
+    const icon=new Resvg(speedIcon(rate,Number(size)),{fitTo:{mode:'width',value:Number(size)}});
     fs.writeFileSync(path.join(out,'icons',rate+'x-'+size+'.png'),icon.render().asPng());
   }
 }

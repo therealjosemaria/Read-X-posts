@@ -7,13 +7,12 @@ const source=fs.readFileSync(require.resolve('../src/extension/worker.js'),'utf8
 const manifest=require('../src/extension/manifest.json');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
-async function setup(initial) {
+async function setup(initial,{unavailable=false}={}) {
   let listener,state=initial,callback,animation,created=0;
-  const badge=[],titles=[],commands=[],icons=[],backgrounds=[],foregrounds=[];
+  const loads=[],badge=[],titles=[],commands=[],icons=[],backgrounds=[],foregrounds=[];
   const chrome={
-
     action:{
-      async setIcon({path}){icons.push(structuredClone(path));},
+      async setIcon({path,imageData}){icons.push(structuredClone(path || imageData));},
       async setBadgeText({text}){badge.push(text);},
       async setTitle({title}){titles.push(title);},
       async setBadgeBackgroundColor({color}){backgrounds.push(color);},
@@ -40,13 +39,13 @@ async function setup(initial) {
     offscreen:{async createDocument(){created++;state={mode:'idle'};}}
   };
   vm.runInNewContext(source,{
-    chrome,navigator:{userAgent:'Chrome/144.0.0.0'},clearTimeout:()=>{callback=null;},
-    setInterval(fn,ms){assert.equal(ms,200);animation=fn;return 2;},clearInterval(){animation=null;},
+    chrome,...require('./ring-canvas.cjs')({loads,unavailable}),clearTimeout:()=>{callback=null;},
+    setInterval(fn,ms){assert.equal(ms,80);animation=fn;return 2;},clearInterval(){animation=null;},
     setTimeout(fn,ms){assert.equal(ms,1000);callback=fn;return 1;}
   });
   await tick();
   return {
-    badge,titles,commands,icons,backgrounds,foregrounds,created:()=>created,polling:()=>!!callback,
+    loads,badge,titles,commands,icons,backgrounds,foregrounds,created:()=>created,polling:()=>!!callback,
     spinning:()=>!!animation,frame(){assert.ok(animation);animation();},
     send:(type,value)=>new Promise(resolve=>{
       const sender=type==='feed'?{id:'readx',url:'https://x.com/home',tab:{id:3},frameId:0,documentId:'abc'}:
@@ -55,6 +54,39 @@ async function setup(initial) {
     }),
     async poll(next){state=next;assert.ok(callback);callback();await tick();}
   };
+}
+
+// The native badge would cover the logo. Check the drawing order at every
+// supported scale, including the 16px bitmap.
+function timer(r,text,rate=1,preparing=false) {
+  assert.equal(r.badge.at(-1),'');
+  const colors=preparing?['#ffb400','#181204']:['#000000','#ffffff'];
+  for (const size of [16,24,32,48]) {
+    const {layers,width,height,scaleBy}=r.icons.at(-1)[size];
+    assert.equal(width,size);
+    assert.equal(height,size);
+    assert.deepEqual(scaleBy,[size/16,size/16]);
+    assert.deepEqual(layers[0],{image:'icons/'+rate+'x-'+size+'.png',x:0,y:0});
+    const [,panel,...digits]=layers;
+    assert.equal(panel.fill,colors[0]);
+    assert.ok(panel.alpha>0 && panel.alpha<1);
+    assert.ok(panel.y>=8 && panel.x>=0);
+    assert.equal(panel.x+panel.width,16);
+    assert.equal(panel.y+panel.height,16);
+    assert.ok(digits.length);
+    for (const digit of digits) {
+      assert.equal(digit.fill,colors[1]);
+      assert.equal(digit.alpha,1);
+      assert.ok(digit.x>=panel.x && digit.x<=16 && digit.y>=panel.y && digit.y<=16);
+    }
+    if (size===16) {
+      assert.ok(digits.length>1);
+      assert.ok(digits.every(digit=>digit.width===1 && digit.height===1));
+    } else {
+      assert.equal(digits[0].text,text);
+      assert.ok(digits[0].maxWidth<=panel.width);
+    }
+  }
 }
 
 test('background errors show a private, non-polling badge and a hint to open controls',async()=>{
@@ -73,9 +105,9 @@ test('background errors show a private, non-polling badge and a hint to open con
 test('dismissing subtitles preserves the playback speed label',async()=>{
   const r=await setup({mode:'playing',position:1,duration:90});
   await r.send('subtitles',true);
-  assert.equal(r.icons.at(-1)[16],'icons/1x-16.png');
+  timer(r,'1:29');
   await r.send('subtitles',false);
-  assert.equal(r.icons.at(-1)[16],'icons/1x-16.png');
+  timer(r,'1:29');
   assert.deepEqual(r.commands,['state','subtitles','subtitles']);
 });
 
@@ -85,16 +117,17 @@ test('toolbar follows the player estimate without a popup and clears when ready'
   assert.equal(r.polling(),false);
   assert.equal((await r.send('feed','12345678')).mode,'loading');
   assert.equal(r.created(),1);
-  assert.equal(r.badge.at(-1),'◐');
-  assert.equal(r.backgrounds.at(-1),'#ffb400');
-  assert.equal(r.foregrounds.at(-1),'#181204');
-  for(const [remaining,text] of [[null,'◐'],[720,'12m'],[600,'10m'],[599,'9:59'],
-    [76,'1:16'],[75,'1:15'],[60,'1:00'],[59,'59s'],[1,'1s'],[0,'◐'],[4,'4s']]){
+  assert.equal(r.badge.at(-1),'');
+  assert.equal(r.spinning(),true);
+  assert.deepEqual(r.backgrounds,[]);
+  for(const [remaining,text] of [[null,''],[720,'12m'],[600,'10m'],[599,'9:59'],
+    [76,'1:16'],[75,'1:15'],[60,'1:00'],[59,'59s'],[1,'1s'],[0,''],[4,'4s']]){
     await r.poll({mode:'buffering',remaining,id:'123456789',caption:'Private content'});
-    assert.equal(r.badge.at(-1),text);
+    if (text) timer(r,text,1,true);
+    else assert.equal(r.spinning(),true);
     if (remaining===76) assert.equal(r.titles.at(-1),'Read X posts · Preparing · 1:16 left · 1×');
   }
-  assert.equal(r.backgrounds.length,1);
+  assert.ok(r.badge.every(value=>value===''));
   assert.doesNotMatch(r.titles.join(' '),/123456789|Private content/);
   await r.poll({mode:'ready',remaining:0});
   assert.equal(r.badge.at(-1),'');
@@ -106,11 +139,21 @@ test('toolbar follows the player estimate without a popup and clears when ready'
 
 test('worker restart restores the badge and cancellation stops all timer reads',async()=>{
   const r=await setup({mode:'buffering',remaining:27});
-  assert.equal(r.badge.at(-1),'27s');
+  timer(r,'27s',1,true);
   assert.equal((await r.send('stop')).mode,'idle');
   assert.equal(r.badge.at(-1),'');
+  assert.deepEqual(r.icons.at(-1),manifest.action.default_icon);
   assert.equal(r.polling(),false);
   assert.equal(r.created(),0);
+});
+
+test('a ready track clears the previous timer even at the same speed',async()=>{
+  const r=await setup({mode:'playing',duration:40,position:10,rate:1});
+  timer(r,'30s');
+  await r.poll({mode:'ready',rate:1});
+  for (const size of [16,24,32,48]) assert.equal(r.icons.at(-1)[size],'icons/1x-'+size+'.png');
+  assert.equal(r.badge.at(-1),'');
+  assert.equal(r.polling(),false);
 });
 
 test('an unavailable duration, errors and a closed player clear the badge without creating a player',async()=>{
@@ -118,32 +161,32 @@ test('an unavailable duration, errors and a closed player clear the badge withou
     const r=await setup({mode:'buffering',remaining:55});
     await r.poll(next);
     assert.equal(r.badge.at(-1),'');
+    assert.deepEqual(r.icons.at(-1),manifest.action.default_icon);
     assert.equal(r.titles.at(-1),'Read X posts');
     assert.equal(r.polling(),false);
     assert.equal(r.created(),0);
   }
 });
 
-test('identical seconds switch from amber to blue on playback and ignore the old estimate',async()=>{
+test('identical seconds switch from amber to black and white on playback and ignore the old estimate',async()=>{
   const r=await setup({mode:'buffering',remaining:42});
+  timer(r,'42s',1,true);
   const playing={mode:'playing',position:38,duration:80,rate:1,remaining:0,id:'123456789',caption:'Private content'};
   await r.poll(playing);
-  assert.deepEqual(r.backgrounds,['#ffb400','#086bb5']);
-  assert.deepEqual(r.foregrounds,['#181204','#ffffff']);
-  assert.equal(r.badge.at(-1),'42s');
+  timer(r,'42s');
   assert.equal(r.titles.at(-1),'Read X posts · Playing · 0:42 left · 1×');
   await r.poll({...playing,position:41.3});
-  assert.equal(r.badge.at(-1),'39s');
+  timer(r,'39s');
   await r.poll({...playing,position:79.93});
-  assert.equal(r.badge.at(-1),'1s');
-  assert.equal(r.backgrounds.length,2);
+  timer(r,'1s');
+  assert.ok(r.badge.every(value=>value===''));
   assert.doesNotMatch(r.titles.join(' '),/123456789|Private content/);
   await r.poll({...playing,mode:'done',position:80});
   assert.equal(r.badge.at(-1),'');
   assert.equal(r.titles.at(-1),'Read X posts');
   assert.equal(r.polling(),false);
   await r.send('resume');
-  assert.equal(r.badge.at(-1),'1:20');
+  timer(r,'1:20');
   assert.equal(r.polling(),true);
   await r.send('stop');
   assert.equal(r.badge.at(-1),'');
@@ -152,61 +195,74 @@ test('identical seconds switch from amber to blue on playback and ignore the old
 
 test('playback time follows speed and seeks, freezes on pause and resumes from the player clock',async()=>{
   const r=await setup({mode:'playing',duration:240,position:60,rate:1});
-  assert.equal(r.backgrounds.at(-1),'#086bb5');
-  assert.equal(r.badge.at(-1),'3:00');
+  timer(r,'3:00');
   for (const [rate,text] of [[1.2,'2:30'],[1.5,'2:00'],[2,'1:30']]) {
     await r.send('speed',rate);
-    assert.equal(r.badge.at(-1),text);
-    for (const size of [16,24,32,48]) assert.equal(r.icons.at(-1)[size],'icons/'+rate+'x-'+size+'.png');
+    timer(r,text,rate);
   }
   await r.send('seek',0.75);
-  assert.equal(r.badge.at(-1),'30s');
+  timer(r,'30s',2);
   await r.send('pause');
-  assert.equal(r.badge.at(-1),'30s');
+  timer(r,'30s',2);
   assert.equal(r.titles.at(-1),'Read X posts · Paused · 0:30 left · 2×');
   assert.equal(r.polling(),false);
   await r.send('seek',0.5);
   await r.send('speed',1.5);
-  assert.equal(r.badge.at(-1),'1:20');
+  timer(r,'1:20',1.5);
   assert.equal(r.polling(),false);
   await r.send('resume');
   assert.equal(r.polling(),true);
   await r.poll({mode:'playing',duration:240,position:126,rate:1.5});
-  assert.equal(r.badge.at(-1),'1:16');
+  timer(r,'1:16',1.5);
   await r.send('feed','12345678');
-  assert.equal(r.badge.at(-1),'◐');
-  assert.equal(r.backgrounds.at(-1),'#ffb400');
+  assert.equal(r.badge.at(-1),'');
+  assert.equal(r.spinning(),true);
 });
 
 test('long playback stays compact and clears at the end even before the ended event',async()=>{
   const r=await setup({mode:'playing',duration:1804,position:0,rate:2});
-  assert.equal(r.badge.at(-1),'16m');
+  timer(r,'16m',2);
   assert.equal(r.titles.at(-1),'Read X posts · Playing · 15:02 left · 2×');
   await r.poll({mode:'playing',duration:1804,position:606,rate:2});
-  assert.equal(r.badge.at(-1),'9:59');
+  timer(r,'9:59',2);
   await r.poll({mode:'playing',duration:1804,position:1804,rate:2});
   assert.equal(r.badge.at(-1),'');
-  assert.ok(r.badge.every(text=>text.length<=4));
+  assert.deepEqual(r.icons.at(-1),manifest.action.default_icon);
   assert.equal(r.polling(),false);
 });
 
 test('a single spinner rotates without additional player reads and stops as soon as time is known',async()=>{
   const r=await setup({mode:'loading'});
   assert.equal(r.spinning(),true);
-  assert.equal(r.badge.at(-1),'◐');
-  r.frame();r.frame();r.frame();
-  assert.deepEqual(r.badge.slice(-3),['◓','◑','◒']);
+  assert.equal(r.badge.at(-1),'');
+  for (const size of [16,24,32,48]) {
+    const image=r.icons[0][size];
+    assert.equal(image.width,size);
+    assert.equal(image.height,size);
+    assert.deepEqual(image.layers[0],{image:manifest.action.default_icon[size],x:0,y:0});
+    assert.equal(image.layers.at(-1).stroke,'#1d9bf0');
+    assert.deepEqual(image.scaleBy,[size/16,size/16]);
+    assert.deepEqual(image.arcArgs.slice(0,3),[8,8,6.5]);
+    assert.ok(image.arcArgs[4]>Math.PI && image.arcArgs[4]<Math.PI*2);
+    assert.equal(image.strokeStyle,'#1d9bf0');
+    assert.equal(image.lineCap,'round');
+  }
+  for(let n=0;n<12;n++) r.frame();
+  assert.equal(new Set(r.icons.map(frame=>frame[16].arcArgs[3])).size,12);
+  assert.deepEqual(r.icons[0],r.icons.at(-1));
   assert.deepEqual(r.commands,['state']);
-  assert.deepEqual(r.icons,[manifest.action.default_icon]);
+  assert.deepEqual(r.badge,['']);
   await r.poll({mode:'buffering',remaining:null,rate:1.2});
   r.frame();
-  assert.equal(r.badge.at(-1),'◐');
+  assert.equal(r.badge.at(-1),'');
   await r.poll({mode:'buffering',remaining:10.5,rate:1.2});
   assert.equal(r.spinning(),false);
-  assert.equal(r.badge.at(-1),'11s');
-  assert.equal(r.icons.at(-1)[32],'icons/1.2x-32.png');
+  timer(r,'11s',1.2,true);
+  const calls=r.icons.length;
+  await r.poll({mode:'buffering',remaining:10.1,rate:1.2});
+  assert.equal(r.icons.length,calls);
   await r.poll({mode:'buffering',remaining:10,rate:1.2});
-  assert.equal(r.icons.length,2);
+  timer(r,'10s',1.2,true);
   await r.poll({mode:'buffering',remaining:0,rate:1.2});
   assert.equal(r.spinning(),true);
   await r.send('stop');
@@ -218,12 +274,55 @@ test('a single spinner rotates without additional player reads and stops as soon
 
 test('speed updates even when the displayed second is unchanged and resets on completion',async()=>{
   const r=await setup({mode:'paused',duration:40,position:39.1,rate:1});
-  assert.equal(r.badge.at(-1),'1s');
+  timer(r,'1s');
   await r.send('speed',1.2);
-  assert.equal(r.badge.at(-1),'1s');
-  assert.equal(r.icons.at(-1)[16],'icons/1.2x-16.png');
+  timer(r,'1s',1.2);
   await r.send('resume');
   await r.poll({mode:'done',duration:40,position:40,rate:1.2});
+  assert.deepEqual(r.icons.at(-1),manifest.action.default_icon);
+  assert.equal(r.badge.at(-1),'');
+});
+
+test('a short post can go straight from the blue ring to a monochrome timer',async()=>{
+  const r=await setup({mode:'loading'});
+  r.frame();
+  await r.poll({mode:'playing',position:0,duration:6,rate:2});
+  assert.equal(r.spinning(),false);
+  timer(r,'3s',2);
+  await r.send('pause');
+  assert.equal(r.polling(),false);
+  timer(r,'3s',2);
+  await r.send('stop');
+  assert.deepEqual(r.icons.at(-1),manifest.action.default_icon);
+});
+
+test('animation and countdown ticks reuse the packaged logo for each size and speed',async()=>{
+  const r=await setup({mode:'loading'});
+  for (let i=0;i<24;i++) r.frame();
+  await r.poll({mode:'buffering',remaining:16,rate:1});
+  await r.poll({mode:'buffering',remaining:15,rate:1});
+  await r.poll({mode:'playing',duration:12,position:0,rate:1});
+  await r.send('speed',2);
+  await r.send('speed',1);
+  timer(r,'12s');
+  const expected=[];
+  for (const size of [16,24,32,48]) {
+    for (const prefix of ['','1x-','2x-']) expected.push('chrome-extension://readx/icons/'+prefix+size+'.png');
+  }
+  assert.deepEqual(r.loads.sort(),expected.sort());
+});
+
+test('an unavailable bundled image falls back to a native timer and leaves controls responsive',async()=>{
+  const r=await setup({mode:'playing',duration:40,position:10,rate:2},{unavailable:true});
+  assert.ok(r.loads.length);
+  assert.equal(r.badge.at(-1),'15s');
+  assert.equal(r.backgrounds.at(-1),'#000000');
+  assert.equal(r.foregrounds.at(-1),'#ffffff');
+  assert.equal(r.icons.at(-1)[32],'icons/2x-32.png');
+  assert.equal((await r.send('pause')).mode,'paused');
+  assert.equal(r.badge.at(-1),'15s');
+  assert.equal(r.polling(),false);
+  assert.equal((await r.send('stop')).mode,'idle');
   assert.deepEqual(r.icons.at(-1),manifest.action.default_icon);
   assert.equal(r.badge.at(-1),'');
 });
