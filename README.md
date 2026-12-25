@@ -7,11 +7,15 @@ Listen to a public X post in Chrome. Paste the link, press **Play**, then close 
   <img src="docs/playback.png" width="49%" alt="Dark theme with playback in progress at 1.5 times normal speed">
 </p>
 
-**Version 0.16.3** · [Build the extension](#build-from-source) to try it in Chrome. The build includes the model, voice and US English pronunciation data. [Third-party notices](THIRD_PARTY_NOTICES.md) cover the packaged components.
+**Version 0.16.4** · [Build the extension](#build-from-source) to try it in Chrome. The build includes the model, voice and US English pronunciation data. [Third-party notices](THIRD_PARTY_NOTICES.md) cover the packaged components.
 
 Paste into the link field with **⌘V** on Mac or **Ctrl+V** on Windows or Linux, then press **Play**. This works without clipboard permission. **Paste & Play** asks Chrome for optional clipboard access when needed. Choose **Allow** once for that request. Even if Chrome closes the popup, the player checks the clipboard for a supported link and starts preparing the post. By default, playback starts when ready. If the same post is already prepared, the player reuses its audio. For automatic detection on opening the idle popup, choose **? → Clipboard & privacy → Auto-fill**. Auto-fill is off by default.
 
 When you start a new post, FxTwitter receives the post number and sees your IP address. The extension strips handles and tracking parameters from pasted links. Speech runs locally. **Stop** clears the link and current audio. See the [privacy policy](PRIVACY.md).
+
+**Posts in other languages.** Press **Play** as usual. If the post is in another language, the reader checks for an English translation and uses it for both speech and subtitles. If none is available, a red message appears below the link. Edit, replace or clear the link to dismiss it. You can also retry the same post.
+
+FxTwitter can use X’s translation or another translation service, so wording may differ from **Show translation** on X. Very short or mixed-language posts can be hard to identify. A translated caption cannot stand in for an entire attached article. The reader can still read English articles.
 
 **Why does Chrome say “read and change your data”?** When you open the extension, Chrome grants temporary access to the current tab through `activeTab`. Read X posts uses that access only to add, update and remove floating subtitles when you enable them. It doesn’t read the page’s text, change your form entries or edit your X account. The post comes from the link you provide.
 
@@ -25,7 +29,7 @@ The other required permission, `offscreen`, lets audio continue with the popup c
 - Enable **Subtitles** and close the popup to float the current phrase on a supported page. Chrome can ask for optional scripting permission. Turn subtitles off or click the floating text to dismiss it and release scripting access. Restricted pages support popup captions only.
 - Use the switch to start automatically after preparation or wait for Play. Choose a theme under **?**.
 
-The text comes from an independent service. Some deleted, private or truncated posts and articles are unavailable. The extension reads one post at a time and skips replies and linked threads. English works best. Preparation time depends on post length and hardware. The extension checks supported graphics hardware and falls back to the processor when necessary.
+The text comes from an independent service. Some deleted, private or truncated posts and articles are unavailable. The extension reads one post at a time and skips replies and linked threads. Preparation time depends on post length and hardware. The extension checks supported graphics hardware and falls back to the processor when necessary.
 
 ## Build from source
 

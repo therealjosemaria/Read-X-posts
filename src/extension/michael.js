@@ -111,8 +111,9 @@ const readxPlayer=(()=>{
     updateOverlay();
     id=error='';
   }
-  function fail(message) {
+  function fail(message,failedId='') {
     clear();
+    id=failedId;
     mode='error';
     error=message;
     refreshBadge();
@@ -218,18 +219,24 @@ const readxPlayer=(()=>{
     }
     run();
   }
+  function detectLanguage(text) {
+    // The offscreen document only has access to chrome.runtime.
+    if (location.protocol==='chrome-extension:') {
+      return chrome.runtime.sendMessage({target:'readx',command:{type:'language',text}});
+    }
+  }
   async function start(number) {
     clear();
     id=number;
     mode='loading';
     const lookup=request=new AbortController();
     try {
-      const post=await PostLink.load('https://x.com/i/status/'+number,lookup.signal);
+      const post=await PostLink.load('https://x.com/i/status/'+number,lookup.signal,undefined,detectLanguage);
       if (request!==lookup) return;
       mode='buffering';
       prepare(StillRead.chunks(post.text,'en').map(line=>line.trim()).filter(Boolean));
     } catch (e) {
-      if (request===lookup) fail(e.code ? e.message : 'Could not prepare this post.');
+      if (request===lookup) fail(e.code ? e.message : 'Could not prepare this post.',e.code==='translation'?number:'');
     } finally {
       if (request===lookup) request=null;
     }
@@ -245,7 +252,7 @@ const readxPlayer=(()=>{
       catch {return {pasteError:'Clipboard unavailable. Paste a link manually.'};}
       if (!value) return {pasteError:'Copy a public X post link first.'};
       if (type==='pasteOnly') return {pasteId:value};
-      if (value!==id) type='play';
+      if (value!==id || mode==='error') type='play';
       else type=['paused','ready','done'].includes(mode) ? 'resume' : 'state';
     }
     if (rates.includes(speed)) {

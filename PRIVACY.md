@@ -1,6 +1,6 @@
 # Read X posts privacy policy
 
-This policy covers Read X posts 0.16.2 and 0.16.3. Previous versions have separate policies for [0.16.1](https://github.com/therealjosemaria/Read-X-posts/blob/87958501c5d50cf2d4091ce298d658573d3f2536/PRIVACY.md), [0.16.0](https://github.com/therealjosemaria/Read-X-posts/blob/31e6a9936e536768d5e66e993e3b03d66db83855/PRIVACY.md) and [0.15.1](https://github.com/therealjosemaria/Read-X-posts/blob/14ae3a69e95a4ea4cc37f2e4b0138b55d410f4ea/PRIVACY.md).
+This policy covers Read X posts 0.16.2, 0.16.3 and 0.16.4. The English translation feature starts in 0.16.4. Previous versions have separate policies for [0.16.1](https://github.com/therealjosemaria/Read-X-posts/blob/87958501c5d50cf2d4091ce298d658573d3f2536/PRIVACY.md), [0.16.0](https://github.com/therealjosemaria/Read-X-posts/blob/31e6a9936e536768d5e66e993e3b03d66db83855/PRIVACY.md) and [0.15.1](https://github.com/therealjosemaria/Read-X-posts/blob/14ae3a69e95a4ea4cc37f2e4b0138b55d410f4ea/PRIVACY.md).
 
 Read X posts retrieves one public X post you choose and reads it aloud. **When you start a new post, FxTwitter receives its post number and sees your IP address.** Your device generates and plays the speech. The developer does not operate a server that receives these requests.
 
@@ -31,6 +31,14 @@ The [public response](https://docs.fxembed.com/api/twitter/operations/2statusid/
 
 FxTwitter is independent. Its [API documentation](https://docs.fxembed.com/api/introduction/) describes per-IP rate limits. Its [privacy FAQ](https://docs.fxembed.com/guide/faq/) describes anonymous service statistics and error diagnostics that can include request URLs, headers or post numbers. Its own retention practices apply. Stopping playback cannot undo a request already sent.
 
+## English translations in 0.16.4
+
+The extension checks the post’s language and can use [Chrome’s local language detector](https://developer.chrome.com/docs/extensions/reference/api/i18n#method-detectLanguage) on a short sample of public text when the language is unclear. It uses an English translation included with the selected post when needed. Otherwise, for a post identified as non-English, it can request the same post number from FxTwitter again with a fixed English language option.
+
+[FxTwitter](https://docs.fxembed.com/api/twitter/operations/2statusid/) can use X’s translation or [pass public content to a translation provider](https://github.com/FxEmbed/FxEmbed/blob/main/packages/atmosphere/src/providers/twitter/processor.ts). Those services have their own data practices. The extension sends no post text, page contents or clipboard text to a translation provider. It uses the returned English text for local speech and optional subtitles.
+
+If a translation is unavailable, the player keeps the post number and error in memory so you can edit the link or retry after the popup closes. Editing, clearing or replacing the link dismisses the message and clears the failed request.
+
 ## Playback and subtitles
 
 An offscreen document runs local speech generation and background playback. It holds the selected post number, text needed for speech and captions, and generated audio in memory for the current session, including replay. **Stop** clears the link in the popup and releases current playback data. Starting another post replaces the current session. The toolbar countdown and its tooltip show timing and playback status without displaying the link or post text.
@@ -43,6 +51,6 @@ Only floating subtitles use this access. Enabling **Subtitles** requests the opt
 
 The extension saves only clipboard mode, theme and automatic playback preferences locally. Chrome manages permission grants separately. Removing the extension clears its local preferences. The extension does not log clicks, keystrokes, scrolling or browsing activity. It does not access private messages or ask for passwords, health records or payment details. The clipboard and public text can incidentally contain sensitive material. The extension does not extract or classify such details.
 
-Read X posts uses and transfers user data only to retrieve and read the post you choose, including associated playback controls and captions. Our use and transfer of user data, including information received through Google APIs, adheres to the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/limited-use), including its Limited Use requirements. The extension has no advertising or analytics, does not sell user data, and does not use or transfer it for creditworthiness or lending decisions.
+Read X posts uses and transfers user data only to retrieve and read the post you choose, including English translations when needed, playback controls and captions. Our use and transfer of user data, including information received through Google APIs, adheres to the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/limited-use), including its Limited Use requirements. The extension has no advertising or analytics, does not sell user data, and does not use or transfer it for creditworthiness or lending decisions.
 
 For general privacy questions, [open a GitHub issue](https://github.com/therealjosemaria/Read-X-posts/issues). Issues are public. Please leave out personal information, private links, clipboard contents and screenshots of other tabs.

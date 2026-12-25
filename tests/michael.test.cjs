@@ -6,7 +6,7 @@ const vm=require('node:vm');
 const code=fs.readFileSync(require.resolve('../src/extension/michael.js'),'utf8');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
-function setup(pasteCopiedId) {
+function setup(pasteCopiedId,postLoader) {
   let now=0,timeout;
   const workers=[],plays=[],requests=[],media=[],blobs=[],revoked=[];
   class Worker {
@@ -25,7 +25,11 @@ function setup(pasteCopiedId) {
   }
   const PostLink={
     id:require('../src/post-link.js').id,
-    async load(link,signal){requests.push({link,signal});return {text:'First line. Second line. Third line.'};}
+    async load(link,signal,...options){
+      requests.push({link,signal});
+      if (postLoader) return postLoader(link,signal,...options);
+      return {text:'First line. Second line. Third line.'};
+    }
   };
   const dispatch=vm.runInNewContext(code+'\nreadxPlayer;',{
     Worker,Audio,Blob,URL:{createObjectURL(blob){blobs.push(blob);return 'blob:audio';},
@@ -46,6 +50,40 @@ function setup(pasteCopiedId) {
       return job;
     }};
 }
+
+test('untranslated posts never reach synthesis and the same Paste & Play can retry in English',async t=>{
+  let available=false;
+  const id='123456789';
+  const translation={target_lang:'en',text:'The train is late. Wait on platform three.'};
+  const fetch=t.mock.method(globalThis,'fetch',async url=>{
+    const status={id,lang:'zh',text:'火车晚点了。请在三号站台等候。'};
+    if (available && url.endsWith('?lang=en')) status.translation=translation;
+    return Response.json({code:200,status});
+  });
+  const r=setup(()=>id,require('../src/post-link.js').load);
+  r.dispatch({type:'pastePlay'});
+  await tick();
+  assert.equal(r.state().mode,'error');
+  assert.equal(r.state().id,id);
+  assert.equal(r.state().error,'No English translation available for this post.');
+  assert.equal(r.workers.length,0);
+  assert.equal(r.plays.length,0);
+  available=true;
+  assert.equal(r.dispatch({type:'pastePlay'}).mode,'loading');
+  await tick();
+  const [job]=r.workers;
+  assert.equal(job.parts.join(' '),translation.text);
+  job.send({total:2,backend:'wasm'});
+  for (const index of [0,1]) job.send({completed:index+1,passageEnd:index,pcm:new Int16Array(24000)});
+  assert.equal(r.dispatch({type:'subtitles',value:true}).caption,'The train is late.');
+  assert.equal(r.state().mode,'playing');
+  r.media[0].currentTime=1;
+  assert.equal(r.state().caption,'Wait on platform three.');
+  r.dispatch({type:'pause'});
+  assert.equal(r.dispatch({type:'pastePlay'}).mode,'playing');
+  assert.equal(fetch.mock.callCount(),4);
+  assert.equal(r.dispatch({type:'stop'}).id,'');
+});
 
 test('Paste & Play reuses a prepared, paused or finished post and never toggles an active one',async()=>{
   let id='123456789';

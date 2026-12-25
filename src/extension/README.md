@@ -1,10 +1,14 @@
-# Read X posts 0.16.3
+# Read X posts 0.16.4
 
 Open chrome://extensions, enable Developer mode and choose Load unpacked. Select this folder containing manifest.json. To update an existing copy, replace its files and click Reload on the **Read X posts** card.
 
 Paste into the link field with **⌘V** on Mac or **Ctrl+V** on Windows or Linux, then press **Play**. This works without clipboard permission. **Paste & Play** asks Chrome for optional clipboard access when needed. Choose **Allow** once for that request. Even if Chrome closes the popup, the player checks the clipboard for a supported link and starts preparing the post. By default, playback starts when ready. If the same post is already prepared, the player reuses its audio. For automatic detection on opening the idle popup, choose **? → Clipboard & privacy → Auto-fill**. Auto-fill is off by default.
 
 When you start a new post, FxTwitter receives the post number and sees your IP address. The extension strips handles and tracking parameters from pasted links. Speech runs locally. **Stop** clears the link and current audio. See the [privacy policy](PRIVACY.md).
+
+**Posts in other languages.** Press **Play** as usual. If the post is in another language, the reader checks for an English translation and uses it for both speech and subtitles. If none is available, a red message appears below the link. Edit, replace or clear the link to dismiss it. You can also retry the same post.
+
+FxTwitter can use X’s translation or another translation service, so wording may differ from **Show translation** on X. Very short or mixed-language posts can be hard to identify. A translated caption cannot stand in for an entire attached article. The reader can still read English articles.
 
 **Why does Chrome say “read and change your data”?** When you open the extension, Chrome grants temporary access to the current tab through `activeTab`. Read X posts uses that access only to add, update and remove floating subtitles when you enable them. It doesn’t read the page’s text, change your form entries or edit your X account. The post comes from the link you provide.
 

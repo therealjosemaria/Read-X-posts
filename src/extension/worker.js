@@ -117,6 +117,15 @@ async function restoreField(sender,id) {
 chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   if (message.target!=='readx' || sender.id!==chrome.runtime.id) return;
   const {type}=message.command;
+  if (type==='language') {
+    if (sender.url!==chrome.runtime.getURL('player.html') || typeof message.command.text!=='string') return;
+    // Chrome's local detector can return guesses for very short or mixed text.
+    chrome.i18n.detectLanguage(message.command.text).then(({isReliable,languages})=>{
+      const best=languages[0];
+      reply(isReliable && best?.percentage>=70 ? best.language : '');
+    }).catch(()=>reply(''));
+    return true;
+  }
   if (clipboardActions.has(type)) {
     if (sender.url!==chrome.runtime.getURL('reader.html')) return;
     pendingFill=null;

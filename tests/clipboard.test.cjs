@@ -537,6 +537,52 @@ function pasteEvent(p,value) {
   assert.equal(p.field.dispatchEvent(event),false);
 }
 
+const untranslated=()=>({mode:'error',id:'123456789',error:'No English translation available for this post.'});
+test('a failed translation remains beside the editable link until it changes or is cleared',async t=>{
+  for (const next of ['','https://x.com/i/status/12345678']) {
+    const p=await setup(t,{storage:new Map(),state:untranslated()});
+    const status=p.doc.getElementById('status');
+    assert.equal(p.field.value,'https://x.com/i/status/123456789');
+    assert.equal(p.field.getAttribute('aria-describedby'),status.id);
+    assert.equal(status.textContent,untranslated().error);
+    assert.equal(status.dataset.error,'true');
+    assert.equal(p.doc.getElementById('listen').textContent,'Play');
+    assert.equal(p.doc.getElementById('stop').hidden,true);
+    assert.equal(p.doc.getElementById('autoplayRow').hidden,true);
+    assert.equal(p.reads(),0);
+    p.field.value=next;
+    p.field.dispatchEvent(new p.w.Event('input',{bubbles:true}));
+    assert.equal(status.textContent,'');
+    assert.equal(p.field.hasAttribute('aria-describedby'),false);
+    assert.equal(p.doc.getElementById('autoplayRow').hidden,false);
+    await tick();
+    assert.equal(status.textContent,'');
+    assert.equal(p.field.value,next);
+    assert.deepEqual(p.calls,['state','stop']);
+  }
+});
+
+test('Auto-fill keeps the translation error for the same post and clears it for a different one',async t=>{
+  const same=await setup(t,{state:untranslated()});
+  assert.equal(same.doc.getElementById('status').textContent,untranslated().error);
+  assert.deepEqual(same.calls,['state']);
+  const fresh=await setup(t,{state:untranslated(),clipboard:()=> 'https://x.com/other/status/555'});
+  assert.equal(fresh.field.value,'https://x.com/i/status/555');
+  assert.equal(fresh.doc.getElementById('status').textContent,'');
+  assert.deepEqual(fresh.calls,['state','stop']);
+});
+
+test('pasting a new link before the popup reconnects discards a late translation error',async t=>{
+  const pending=Promise.withResolvers();
+  const p=await setup(t,{storage:new Map(),state:pending.promise});
+  pasteEvent(p,'https://x.com/other/status/555');
+  pending.resolve(untranslated());
+  await tick();
+  assert.equal(p.field.value,'https://x.com/i/status/555');
+  assert.equal(p.doc.getElementById('status').textContent,'');
+  assert.deepEqual(p.calls,['state','stop']);
+});
+
 test('native paste accepts just the post, discards unrelated data and never asks for permission',async t=>{
   const storage=new Map();
   const p=await setup(t,{storage,allow:false});

@@ -192,6 +192,8 @@
   function message(text,failed=false) {
     if (status.textContent!==text) status.textContent=text;
     status.dataset.error=String(failed);
+    if (failed) field.setAttribute('aria-describedby',status.id);
+    else field.removeAttribute('aria-describedby');
   }
   let popupPort;
   async function attachOverlay() {
@@ -244,7 +246,8 @@
     button.textContent=canPaste && !field.value.trim() ? 'Paste & Play' : labels[mode];
     if (state.rate) selectRate(state.rate);
     const preparing=mode==='loading' || mode==='buffering';
-    el('autoplayRow').hidden=!preparing && mode!=='idle' && mode!=='error';
+    // Avoid promising automatic playback for a post we couldn't read.
+    el('autoplayRow').hidden=!(preparing || mode==='idle' || (mode==='error' && !state.id));
     if (preparing && typeof state.autoplay==='boolean' && autoplay.checked!==state.autoplay) {
       autoplay.checked=state.autoplay;
       showAutoplay();
@@ -290,6 +293,8 @@
     try {
       const result=extension ? await chrome.runtime.sendMessage({target:'readx',command}) : readxPlayer(command);
       if (key!==serial) return;
+      // An edit can beat the first state reply after Paste & Play closed the popup.
+      if (command.opening && edited && result.mode==='error') return send('stop');
       if (pasting) {
         waitingForPaste=false;
         if (result.pasteError) {
