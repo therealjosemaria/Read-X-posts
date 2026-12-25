@@ -2,7 +2,7 @@
 
 Click the speaker on a public post in your **X Home** feed to hear it read aloud in English. Read X posts adds a speaker button to each supported post. You can keep scrolling while you listen.
 
-This free extension includes the open Kokoro speech model and Michael, its American English voice. Your computer generates the audio locally using its CPU and, when supported, its GPU. [Read the Chrome Web Store description](docs/store-listing.txt).
+This free extension includes the open Kokoro speech model and Michael, its American English voice. Your computer generates the audio locally using its CPU and, when supported, its GPU. [Read the Chrome Web Store description](docs/store-listing.txt) or [browse the screenshots](docs/store/).
 
 <p>
   <img src="docs/popup.png" width="49%" alt="Player at 1.2 times normal speed with the current subtitle">
@@ -12,6 +12,8 @@ This free extension includes the open Kokoro speech model and Michael, its Ameri
 **Version 0.19.4** · [Build from source](#build-from-source) · [Privacy policy](PRIVACY.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## Listen on X Home
+
+<img src="docs/store/01-Click-to-listen.png" width="640" alt="Sample post with a red circle around the speaker at the bottom right beside Share">
 
 1. Open [X Home](https://x.com/home) in Chrome. You may need to sign in to X to see the timeline. Choose a public post with a speaker beside Share. On narrow rows, look beside the author.
 2. Click the speaker. The post starts playing as soon as its audio is ready. Click it again to pause, resume or replay. Click another post’s speaker to switch. Each new post starts at 1×.
@@ -25,14 +27,20 @@ During playback, the whole face shows the time left in white. Changing speed tur
 
 <img src="docs/toolbar.png" width="648" alt="Enlarged toolbar icons and their appearance on light and dark toolbars, from idle and loading through preparation and playback">
 
+## Keyboard shortcuts
+
+<img src="docs/store/05-Keyboard-shortcuts.png" width="640" alt="Keyboard with arrows pointing to Shift, C, comma, period, Space and both horizontal arrows. The table below lists each shortcut.">
+
 | Shortcut | Action |
 | --- | --- |
 | Space | Play or pause prepared audio |
-| Shift + > or Shift + < | Move one step faster or slower through 1×, 1.2×, 1.5× and 2× |
+| Shift + comma (`<`) or Shift + period (`>`) | Move one step slower or faster through 1×, 1.2×, 1.5× and 2× |
 | ← or → | Move back or forward 15 seconds per press |
 | C | Toggle subtitles |
 
 Use the shortcuts in the player or the X tab that started the post. Editing fields keep their normal keys. Space still activates a focused page button. Up and Down have no playback action. Chrome can also route your keyboard’s media play/pause key to the reader.
+
+## Subtitles and troubleshooting
 
 **Subtitles** start off unless you enabled them previously. They appear in the player while it’s open and float in the upper right of the original X page when it’s closed. Click the floating text or press **C** to hide it.
 
