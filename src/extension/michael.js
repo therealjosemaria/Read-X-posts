@@ -123,7 +123,8 @@ const readxPlayer=(()=>{
     closeOverlay();
     id=error='';
   }
-  function fail(message,failedId='') {
+  function fail(message) {
+    const failedId=id;
     clear();
     id=failedId;
     mode='error';
@@ -248,16 +249,29 @@ const readxPlayer=(()=>{
       mode='buffering';
       prepare(StillRead.chunks(post.text,'en').map(line=>line.trim()).filter(Boolean));
     } catch (e) {
-      if (request===lookup) fail(e.code ? e.message : 'Could not prepare this post.',e.code==='translation'?number:'');
+      if (request===lookup) fail(e.code ? e.message : 'Could not prepare this post.');
     } finally {
       if (request===lookup) request=null;
     }
   }
-  function dispatch({type,value,speed,autoplay:automatic,captionTabId}) {
-    if (type==='enableAutoFill') {
-      // Only the preference is persisted, and only after affirmative consent.
-      try {localStorage.setItem('readx.clipboardMode','auto');return {autoFill:true};}
-      catch {return {pasteError:'Could not save Auto-fill. Paste a link manually.'};}
+  function dispatch({type,value,speed,autoplay:automatic,captionTabId,enableOnOpen,fromClipboard}) {
+    if (type==='enableAutoFill' || (type==='pastePlay' && enableOnOpen)) {
+      // Chrome may have closed the popup to ask for permission. Save the
+      // decision here, even if the clipboard contains no supported link.
+      try {localStorage.setItem('readx.clipboardMode','onOpen');}
+      catch {return {pasteError:'Could not save the setting. Paste a link manually.'};}
+      if (type==='enableAutoFill') return {autoFill:true};
+      const result=mode==='idle' ? dispatch({type,speed,autoplay:automatic,captionTabId}) : dispatch({type:'state'});
+      return {...result,autoFill:true};
+    }
+    if (fromClipboard) {
+      // A different popup may have started a post while the clipboard read
+      // was pending. Check again before applying even a speed or tab change.
+      let allowed=false;
+      try {allowed=localStorage.getItem('readx.clipboardMode')==='onOpen';} catch {}
+      if (!allowed || type!=='play' || value===id || !['idle','done','error'].includes(mode)) {
+        return dispatch({type:'state'});
+      }
     }
     if (type==='pastePlay' || type==='pasteOnly') {
       try {value=pasteCopiedId();}

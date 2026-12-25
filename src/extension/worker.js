@@ -11,10 +11,13 @@ async function captionTab() {
     return tab?.id;
   } catch {return undefined;}
 }
-async function allowCaptions() {
-  const tab=captionTab();
+async function allowCaptions(command) {
+  const tab=command.prepareCaptions ? null : captionTab();
   try {
-    if (await chrome.permissions.request(captionAccess)) return await tab;
+    // Opening a toolbar popup does not authorize a new permission prompt.
+    const granted=command.fromClipboard ? await chrome.permissions.contains(captionAccess) :
+      await chrome.permissions.request(captionAccess);
+    if (granted) return await tab;
   } catch {} // Inline captions and audio still work without scripting.
 }
 async function insertOverlay(tabId) {
@@ -32,7 +35,7 @@ async function dispatch(command) {
     if (command.type!=='play' && !clipboardActions.has(command.type) && !(command.type==='subtitles' && command.value)) return {mode:'idle'};
     await chrome.offscreen.createDocument({
       url:'player.html', reasons:['WORKERS','BLOBS','AUDIO_PLAYBACK','CLIPBOARD','LOCAL_STORAGE'],
-      justification:'Complete an approved paste or save the Auto-fill preference after the popup closes. Generate speech locally and play it in the background.'
+      justification:'Complete an approved paste or save the copied-link setting after the popup closes. Generate speech locally and play it in the background.'
     });
   }
   if (clipboardActions.has(command.type) && pasteJob?.cancelled) return {pasteError:'Paste cancelled.'};
@@ -106,18 +109,19 @@ async function clipboardAction(command) {
   if (pasteJob) return {pasteError:'A clipboard request is already waiting.'};
   const job=pasteJob={cancelled:false};
   const access={permissions:['clipboardRead']};
-  const tab=command.type==='pastePlay' && command.float ? captionTab() : null;
+  const captions=command.type!=='pasteOnly' && command.float;
+  const tab=command.type==='pastePlay' && captions ? captionTab() : null;
   // A failed paste must not leave a new grant behind or revoke one already
   // in use by a previous post. Start both calls within the original gesture.
-  const alreadyAllowed=tab && chrome.permissions.contains(captionAccess).catch(()=>true);
+  const alreadyAllowed=captions && chrome.permissions.contains(captionAccess).catch(()=>true);
   let granted=false,keepAccess=command.autoFill===true,keepCaptions=false;
   try {
-    granted=await chrome.permissions.request(tab ? {permissions:['clipboardRead','scripting']} : access);
+    granted=await chrome.permissions.request(captions ? {permissions:['clipboardRead','scripting']} : access);
     if (!granted) return {pasteError:'Clipboard access denied. Paste a link manually.'};
     if (job.cancelled) return {pasteError:'Paste cancelled.'};
     const result=await new Promise(resolve=>enqueue(command,resolve,tab));
-    keepCaptions=!!(result.id && result.subtitles);
-    if (command.type==='enableAutoFill') keepAccess=result.autoFill===true;
+    keepCaptions=!!(result.autoFill || (result.id && result.subtitles));
+    if (command.type==='enableAutoFill' || command.enableOnOpen) keepAccess=result.autoFill===true;
     return result;
   } catch {
     return {pasteError:'Clipboard unavailable. Paste a link manually.'};
@@ -125,7 +129,7 @@ async function clipboardAction(command) {
     if (granted && !keepAccess) {
       try {await chrome.permissions.remove(access);} catch {}
     }
-    if (granted && tab && !keepCaptions && !(await alreadyAllowed)) {
+    if (granted && captions && !keepCaptions && !(await alreadyAllowed)) {
       try {await chrome.permissions.remove(captionAccess);} catch {}
     }
     pasteJob=null;
@@ -184,9 +188,9 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
     if (pasteJob) pasteJob.cancelled=true;
   }
   if (type==='cancelPaste') {reply({});return;}
-  const captions=message.command.float && sender.url===chrome.runtime.getURL('reader.html') &&
+  const captions=(message.command.float || message.command.prepareCaptions) && sender.url===chrome.runtime.getURL('reader.html') &&
     (type==='play' || type==='resume' || (type==='subtitles' && message.command.value===true));
-  enqueue(message.command,reply,captions ? allowCaptions() : null);
+  enqueue(message.command,reply,captions ? allowCaptions(message.command) : null);
   return true;
 });
 

@@ -14,8 +14,8 @@ Open an issue describing the behavior you want to change, or fork the repository
 
 1. Follow the [build instructions](README.md#build-from-source), run the tests and build both archives.
 2. Use synthetic fixtures. Keep account details, private links, clipboard data, credentials and screenshots of unrelated tabs out of reports and commits.
-3. Keep speech local and request a post only after a playback action. Explain any permission, network, storage or dependency changes and update the privacy policy where relevant.
-4. Check first use, manual paste, auto-fill, playback with the popup closed, speed limits, seeking, stop, captions and theme. Note the browser and operating system used and distinguish an audible listening test from a simulation.
+3. Keep speech local and request a post only after an explicit playback action or a user-approved clipboard check on opening the toolbar popup. Explain any permission, network, storage or dependency changes and update the privacy policy where relevant.
+4. Check first use, manual paste, automatic lookup on open, playback with the popup closed, speed limits, seeking, stop, captions and theme. Note the browser and operating system used and distinguish an audible listening test from a simulation.
 5. Submit source changes and tests. Exclude local settings, downloaded assets, installed dependencies and build output.
 
 ## Maintainer release checklist

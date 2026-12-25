@@ -52,7 +52,7 @@ function setup(pasteCopiedId,postLoader,localStorage,runtime) {
 }
 
 // Exercise the offscreen player with independently closing popup and page ports.
-function captionPlayer() {
+function captionPlayer(localStorage) {
   let onConnect;
   const messages=[];
   const runtime={
@@ -60,7 +60,7 @@ function captionPlayer() {
     onConnect:{addListener(fn){onConnect=fn;}},onMessage:{addListener(){}},
     async sendMessage(message){messages.push(structuredClone(message));return true;}
   };
-  const player=setup(()=>'123456789',undefined,undefined,runtime);
+  const player=setup(()=>'123456789',undefined,localStorage,runtime);
   function connect(name,tabId) {
     const sender={id:runtime.id};
     if (tabId===undefined) sender.url=runtime.getURL('reader.html');
@@ -178,6 +178,96 @@ test('a late page connection stays hidden under the popup and a dismissed phrase
   assert.equal(r.state().subtitles,false);
   assert.equal(r.state().mode,'playing');
   assert.equal(r.overlays().length,1);
+});
+
+const onOpen={type:'play',fromClipboard:true,value:'123456789',autoplay:true,speed:1.5,captionTabId:42};
+function clipboardMode(mode) {
+  const items=new Map([['readx.clipboardMode',mode]]);
+  return {getItem:key=>items.get(key),setItem:(key,value)=>items.set(key,value)};
+}
+
+test('opening the popup cannot start a clipboard link without explicit saved consent',()=>{
+  for (const storage of [clipboardMode(null),clipboardMode('manual'),clipboardMode('auto'),
+    {getItem(){throw Error('Storage unavailable');}}]) {
+    const r=setup(undefined,undefined,storage);
+    const before=r.state();
+    r.dispatch(onOpen);
+    assert.deepEqual(r.state(),before);
+    assert.equal(r.requests.length,0);
+  }
+});
+
+test('an automatic clipboard request leaves active audio alone and only replaces a finished post with a new link',async()=>{
+  const r=captionPlayer(clipboardMode('onOpen'));
+  const other={...onOpen,value:'987654321',speed:2,captionTabId:17};
+  function unchanged(mode,command=other) {
+    const before=r.state();
+    assert.equal(before.mode,mode);
+    r.dispatch(command);
+    assert.deepEqual(r.state(),before);
+    assert.equal(r.requests.length,1);
+  }
+  r.dispatch({...onOpen,autoplay:false});
+  unchanged('loading');
+  await tick();
+  unchanged('buffering');
+  await r.prepare();
+  unchanged('ready');
+  r.dispatch({type:'resume'});
+  unchanged('playing');
+  assert.equal(r.media[0].playbackRate,1.5);
+  assert.deepEqual(r.overlays(),[{target:'readx',command:{type:'overlay',tabId:42}}]);
+  r.dispatch({type:'pause'});
+  unchanged('paused');
+  r.media[0].onended();
+  unchanged('done',onOpen);
+  assert.equal(r.plays.length,1);
+  r.dispatch(other);
+  assert.equal(r.requests.length,2);
+  assert.equal(r.state().id,other.value);
+  await r.prepare();
+  assert.equal(r.state().mode,'playing');
+});
+
+test('a clipboard lookup cannot automatically retry the same failed translation',async()=>{
+  const r=setup(undefined,async()=>{throw Object.assign(Error('No translation'),{code:'translation'});},clipboardMode('onOpen'));
+  r.dispatch(onOpen);
+  await tick();
+  assert.equal(r.state().mode,'error');
+  r.dispatch(onOpen);
+  assert.equal(r.requests.length,1);
+  r.dispatch({...onOpen,value:'987654321'});
+  assert.equal(r.requests.length,2);
+});
+
+test('first approved Paste & Play remembers opening behavior even when the clipboard has no link',async()=>{
+  for (const id of [null,onOpen.value]) {
+    let reads=0;
+    const storage=clipboardMode('manual');
+    const r=setup(()=>{reads++;return id;},undefined,storage);
+    const result=r.dispatch({type:'pastePlay',enableOnOpen:true,autoplay:false});
+    assert.equal(result.autoFill,true);
+    assert.equal(storage.getItem('readx.clipboardMode'),'onOpen');
+    assert.equal(reads,1);
+    assert.equal(r.requests.length,id?1:0);
+    if (!id) continue;
+    await tick();
+    r.workers[0].send({total:1,backend:'wasm'});
+    r.workers[0].finish(1);
+    assert.equal(r.state().mode,'ready');
+    assert.equal(r.plays.length,0);
+  }
+});
+
+test('late clipboard approval preserves a post started in the meantime',async()=>{
+  const r=setup(()=>'987654321',undefined,clipboardMode('manual'));
+  const job=await r.start(1.5);
+  job.finish(100);
+  const before=r.state();
+  r.dispatch({type:'pastePlay',enableOnOpen:true,autoplay:false,speed:2});
+  assert.deepEqual(r.state(),before);
+  assert.equal(r.requests.length,1);
+  assert.equal(r.media[0].paused,false);
 });
 
 test('a new offscreen player honors the saved subtitle choice before Paste & Play',async()=>{
@@ -522,4 +612,17 @@ test('autoplay can be disabled from the start or switched back on during lookup'
     assert.equal(r.state().duration,0);
     assert.equal(r.revoked.length,1);
   }
+});
+
+test('a failed automatic lookup keeps the number for an explicit retry and clears it on Stop',async()=>{
+  const r=setup(undefined,async()=>{throw Error('Network unavailable');},clipboardMode('onOpen'));
+  r.dispatch(onOpen);
+  await tick();
+  assert.equal(r.state().mode,'error');
+  assert.equal(r.state().id,onOpen.value);
+  r.dispatch(onOpen);
+  assert.equal(r.requests.length,1);
+  r.dispatch({type:'play',value:onOpen.value});
+  assert.equal(r.requests.length,2);
+  assert.equal(r.dispatch({type:'stop'}).id,'');
 });

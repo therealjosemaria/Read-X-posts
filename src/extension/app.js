@@ -12,57 +12,59 @@
   const help=el('help'), panel=el('shortcuts'), area=help.parentElement;
   const theme=el('theme');
   const autoplay=el('autoplay');
-  const privacy=el('privacy'),settings=el('privacySettings');
+  const autoFill=el('autoFill'),autoHint=el('autoHint');
   const clipboardAccess={permissions:['clipboardRead']};
-  async function hasAccess(access) {
-    try {return await chrome.permissions.contains(access);} catch {return false;}
+  let clipboardMode='manual';
+  if (extension) {
+    el('autoFillRow').hidden=false;
+    try {
+      const saved=localStorage.getItem('readx.clipboardMode');
+      // The old 'auto' setting only filled a field. It never authorized a lookup.
+      if (saved==null || saved==='auto') clipboardMode='offer';
+      if (saved==='onOpen') clipboardMode='onOpen';
+    } catch {}
+    autoFill.checked=clipboardMode==='onOpen';
   }
-  async function releaseClipboard() {
-    if (extension && clipboardMode==='manual') {
+  function useManualPaste() {
+    autoFill.checked=false;
+    clipboardMode='manual';
+    try {localStorage.setItem('readx.clipboardMode','manual');} catch {}
+  }
+  function showAction() {
+    const empty=!field.value.trim() && ['idle','error','ready','done','paused'].includes(state.mode);
+    autoHint.hidden=!(empty && state.mode==='idle' && clipboardMode==='offer' && !waitingForPaste);
+    if (autoHint.hidden) button.removeAttribute('aria-describedby');
+    else button.setAttribute('aria-describedby','autoHint');
+    button.textContent=!empty ? labels[state.mode] : autoHint.hidden ? 'Paste & Play' : 'Enable & Play';
+  }
+  // Disabling a focused checkbox would blur it and close the settings menu.
+  autoFill.onclick=event=>{
+    if (autoFill.hasAttribute('aria-busy') || waitingForPaste) event.preventDefault();
+  };
+  autoFill.onchange=async()=>{
+    edited=true;
+    autoFill.setAttribute('aria-busy','true');
+    if (autoFill.checked) {
+      // Save in the player, which survives Chrome closing this permission prompt.
+      let result;
+      try {
+        result=await chrome.runtime.sendMessage({target:'readx',command:{type:'enableAutoFill',float:subtitles}});
+      } catch {}
+      if (result?.autoFill) clipboardMode='onOpen';
+      else {
+        useManualPaste();
+        showHelp(false);
+        message('Clipboard access unavailable. Paste a link manually.',true);
+      }
+    } else {
+      useManualPaste();
       try {await chrome.permissions.remove(clipboardAccess);} catch {}
     }
-  }
-  let clipboardMode='manual',checkedClipboard=false;
-  try {
-    if (localStorage.getItem('readx.clipboardMode')==='auto') clipboardMode='auto';
-  } catch {}
-  function showPrivacy() {
-    showHelp(false);
-    showPasteOptions(false);
-    privacy.hidden=false;
-    el('manualPaste').setAttribute('aria-pressed',String(clipboardMode==='manual'));
-    el('autoFill').setAttribute('aria-pressed',String(clipboardMode==='auto'));
-    el(clipboardMode==='auto' ? 'autoFill' : 'manualPaste').focus();
-  }
-  async function chooseMode(mode) {
-    let denied=false;
-    if (mode==='auto') {
-      try {
-        const result=await chrome.runtime.sendMessage({target:'readx',command:{type:'enableAutoFill'}});
-        denied=!result.autoFill;
-      } catch {denied=true;}
-    }
-    if (denied) mode='manual';
-    clipboardMode=mode;
-    try {localStorage.setItem('readx.clipboardMode',mode);} catch {}
-    privacy.hidden=true;
-    field.focus();
-    if (mode==='manual') {
-      if (denied) message('Clipboard access unavailable. Paste a link manually.',true);
-      await releaseClipboard();
-    } else if (!button.disabled) fillCopiedLink(true);
-  }
-  el('manualPaste').onclick=()=>chooseMode('manual');
-  el('autoFill').onclick=()=>chooseMode('auto');
-  settings.hidden=!extension;
-  settings.onclick=showPrivacy;
-  function showAutoplay() {
-    el('autoplayText').textContent=autoplay.checked ? 'Reading will begin automatically' : 'Press Play when audio is ready';
-  }
+    showAction();
+    autoFill.removeAttribute('aria-busy');
+  };
   try {autoplay.checked=localStorage.getItem('readx.autoplay')!=='false';} catch {}
-  showAutoplay();
   autoplay.onchange=()=>{
-    showAutoplay();
     try {localStorage.setItem('readx.autoplay',String(autoplay.checked));} catch {}
     if (state.mode==='loading' || state.mode==='buffering') send('autoplay',autoplay.checked);
   };
@@ -105,6 +107,7 @@
   });
   // Ignore a late UI response on close, but let an explicit Paste & Play finish.
   window.addEventListener('pagehide',()=>{
+    edited=true;
     pasteVersion++;
     serial++;
     clearTimeout(poll);
@@ -117,7 +120,7 @@
     serial++;
     chrome.runtime.sendMessage({target:'readx',command:{type:'cancelPaste'}}).catch(()=>{});
   }
-  async function paste(start) {
+  async function paste(start,enableOnOpen=false) {
     if (waitingForPaste) return;
     edited=true;
     const version=++pasteVersion;
@@ -127,7 +130,10 @@
       button.disabled=true;
       options.hidden=true;
       message('Checking clipboard…');
-      return send(start?'pastePlay':'pasteOnly');
+      // If permission is declined after the popup closes, stay in manual mode.
+      if (enableOnOpen) useManualPaste();
+      showAction();
+      return send(start?'pastePlay':'pasteOnly',undefined,{enableOnOpen});
     }
     let number;
     try {
@@ -181,11 +187,7 @@
     if (!actions.contains(event.target)) showPasteOptions(false);
   });
   window.addEventListener('keydown',event=>{
-    if (event.key==='Escape' && !privacy.hidden) {
-      event.preventDefault();
-      privacy.hidden=true;
-      field.focus();
-    } else if (event.key==='Escape' && !panel.hidden) {
+    if (event.key==='Escape' && !panel.hidden) {
       event.preventDefault();
       if (panel.contains(document.activeElement)) help.focus();
       showHelp(false);
@@ -235,12 +237,11 @@
     const canPaste=['idle','error','ready','done','paused'].includes(mode);
     options.hidden=waitingForPaste || !canPaste;
     if (!canPaste) showPasteOptions(false);
-    button.textContent=canPaste && !field.value.trim() ? 'Paste & Play' : labels[mode];
+    showAction();
     if (state.rate) selectRate(state.rate);
     const preparing=mode==='loading' || mode==='buffering';
     if (preparing && typeof state.autoplay==='boolean' && autoplay.checked!==state.autoplay) {
       autoplay.checked=state.autoplay;
-      showAutoplay();
     }
     const ready=['ready','playing','paused','done'].includes(mode) && duration>0;
     const buffer=el('buffer');
@@ -279,7 +280,8 @@
     const command={type,value,...options};
     if (extension && subtitles && (['play','pastePlay','resume'].includes(type) ||
         (type==='subtitles' && value && state.id && state.mode!=='error'))) command.float=true;
-    if (pasting) command.autoFill=clipboardMode==='auto';
+    if (pasting) command.autoFill=clipboardMode==='onOpen';
+    if (type==='subtitles' && value && !state.id && clipboardMode==='onOpen') command.prepareCaptions=true;
     if (type==='play' || type==='pastePlay') command.autoplay=autoplay.checked;
     if (type==='play' || type==='pastePlay' || type==='speed' || type==='subtitles') command.speed=rate;
     try {
@@ -289,6 +291,10 @@
       if (command.opening && edited && result.mode==='error') return send('stop');
       if (pasting) {
         waitingForPaste=false;
+        if (result.autoFill) {
+          clipboardMode='onOpen';
+          autoFill.checked=true;
+        }
         if (result.pasteError) {
           paint(state);
           message(result.pasteError,true);
@@ -298,6 +304,7 @@
         if (result.pasteId) return fillOnly(result.pasteId);
         if (result.id) field.value=link(result.id);
       }
+      if (command.fromClipboard) field.value=result.id ? link(result.id) : '';
       paint(result);
       // A live popup port keeps captions inside the player until this view closes.
       if (extension && state.id && state.mode!=='error' && !popupPort) {
@@ -313,9 +320,9 @@
       }
     }
   }
-  function play() {
+  function play(enableOnOpen=false) {
     showPasteOptions(false);
-    if (!field.value.trim()) return paste(true);
+    if (!field.value.trim()) return paste(true,enableOnOpen);
     pasteVersion++;
     edited=true;
     const number=PostLink.id(field.value);
@@ -333,8 +340,8 @@
     paint({mode:'loading',id:number,subtitles:state.subtitles});
     send('play',number);
   }
-  button.onclick=play;
-  el('stop').onclick=()=>{pasteVersion++;field.value='';send('stop');};
+  button.onclick=()=>play(!autoHint.hidden);
+  el('stop').onclick=()=>{edited=true;pasteVersion++;field.value='';send('stop');};
   // Native paste needs no extension permission. Keep only a canonical link,
   // never the clipboard's raw text, account handle or tracking parameters.
   field.onpaste=event=>{
@@ -371,13 +378,12 @@
   }
   speeds.forEach(item=>item.onclick=()=>changeSpeed(item));
   window.addEventListener('keydown',e=>{
-    if (!privacy.hidden || e.target===settings) return;
     if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
     if (!e.shiftKey && (e.key===' ' || e.code==='Space')) {
-      if (e.target.name==='theme' || e.target===autoplay || e.target===options || choices.contains(document.activeElement)) return;
+      if (e.target.name==='theme' || e.target===autoplay || e.target===autoFill || e.target===options || choices.contains(document.activeElement)) return;
       // Suppress scrolling and the focused control's native Space click.
       e.preventDefault();
-      if (!e.repeat && !button.disabled && !['loading','buffering'].includes(state.mode)) play();
+      if (!e.repeat && !button.disabled && !['loading','buffering'].includes(state.mode)) play(e.target===button && !autoHint.hidden);
       return;
     }
     if (!e.shiftKey) return;
@@ -386,26 +392,30 @@
     e.preventDefault();
     if (!e.repeat) changeSpeed(speeds[speeds.findIndex(item=>+item.value===rate)+step]);
   });
-  async function fillCopiedLink(justEnabled=false) {
-    if (!extension || !privacy.hidden || clipboardMode!=='auto' || checkedClipboard || edited) return;
-    if (!['idle','done','error'].includes(state.mode)) return;
-    checkedClipboard=true;
-    if (!await hasAccess(clipboardAccess) || edited || !privacy.hidden || clipboardMode!=='auto') return;
-    const copied=await copiedPost(justEnabled);
-    if (copied && !edited && privacy.hidden && clipboardMode==='auto' && copied!==state.id) {
-      field.value=link(copied);
-      if (state.id || state.mode==='error') send('stop');
-      paint({mode:'idle',subtitles:state.subtitles});
-      button.focus();
+  async function loadCopiedLink() {
+    if (!extension || clipboardMode!=='onOpen' || edited || !['idle','done','error'].includes(state.mode)) return;
+    const version=serial;
+    let granted=false;
+    try {granted=await chrome.permissions.contains(clipboardAccess);} catch {}
+    if (edited || version!==serial || clipboardMode!=='onOpen') return;
+    if (!granted) {
+      useManualPaste();
+      showAction();
+      return;
     }
+    const copied=await copiedPost();
+    if (!copied || edited || version!==serial || clipboardMode!=='onOpen' || copied===state.id) return;
+    field.value=link(copied);
+    paint({mode:'loading',id:copied,subtitles:state.subtitles});
+    await send('play',copied,{fromClipboard:true});
   }
   async function start() {
     field.focus();
     await send('state',undefined,{opening:true});
     if (edited) return;
     if (state.pasteId) return fillOnly(state.pasteId);
-    if (state.id) {field.value=link(state.id);button.textContent=labels[state.mode];}
-    fillCopiedLink();
+    if (state.id) {field.value=link(state.id);showAction();}
+    await loadCopiedLink();
   }
   start();
 })();

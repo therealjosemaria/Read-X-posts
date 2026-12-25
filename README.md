@@ -1,19 +1,25 @@
 # Read X posts
 
-Listen to a public X post in Chrome. Paste the link, press **Play**, then close the popup and keep listening. The extension generates speech on your device with Kokoro-82M and its American English Michael voice. No account or subscription is required.
+Listen to a public X post in Chrome. After setup, copy the link and open the extension. You can close the popup and keep listening. The extension generates speech on your device with Kokoro-82M and its American English Michael voice. No account or subscription is required.
 
 <p>
   <img src="docs/popup.png" width="49%" alt="Light theme with a public post link ready to play">
   <img src="docs/playback.png" width="49%" alt="Dark theme with playback in progress at 1.5 times normal speed">
 </p>
 
-**Version 0.16.5** · [Build the extension](#build-from-source) to try it in Chrome. The build includes the model, voice and US English pronunciation data. [Third-party notices](THIRD_PARTY_NOTICES.md) cover the packaged components.
+**Version 0.16.6** · [Build the extension](#build-from-source) to try it in Chrome. The build includes the model, voice and US English pronunciation data. [Third-party notices](THIRD_PARTY_NOTICES.md) cover the packaged components.
 
-Paste into the link field with **⌘V** on Mac or **Ctrl+V** on Windows or Linux, then press **Play**. This works without clipboard permission. **Paste & Play** asks Chrome for optional clipboard access when needed. Choose **Allow** once for that request. Even if Chrome closes the popup, the player checks the clipboard for a supported link and starts preparing the post. By default, playback starts when ready. If the same post is already prepared, the player reuses its audio. For automatic detection on opening the idle popup, choose **? → Clipboard & privacy → Auto-fill**. Auto-fill is off by default.
+**Copy a public X link and click the toolbar icon.** The first time, choose **Enable & Play** and allow clipboard access if Chrome asks. The reader loads that post even if Chrome closes the popup for permission. From then on, opening the idle reader checks the clipboard once, fetches a supported post and prepares its audio. Reading starts when the audio is ready.
+
+**? → Load copied X links on open** controls automatic lookup. Switch it off for manual paste. **? → Play when ready** independently controls whether prepared audio starts immediately. You can load a post automatically and wait to press Play.
+
+Opening the popup preserves a post that is loading, playing, paused or ready. After playback finishes or fails, only a different post starts automatically. The reader ignores unrelated clipboard text and never monitors copying in the background. If you used the older Auto-fill setting, choose **Enable & Play** once to allow automatic lookup.
+
+**Manual paste** works without clipboard access. Paste into the field with **⌘V** on Mac or **Ctrl+V** on Windows or Linux and press **Play**. The arrow menu also offers **Paste** and **Paste & Play** for one-time use. Neither turns on automatic lookup.
 
 When you start a new post, FxTwitter receives the post number and sees your IP address. The extension strips handles and tracking parameters from pasted links. Speech runs locally. **Stop** clears the link and current audio. See the [privacy policy](PRIVACY.md).
 
-**Posts in other languages.** Press **Play** as usual. If the post is in another language, the reader checks for an English translation and uses it for both speech and subtitles. If none is available, a red message appears below the link. Edit, replace or clear the link to dismiss it. You can also retry the same post.
+**Posts in other languages.** If the post is in another language, the reader checks for an English translation and uses it for both speech and subtitles. If none is available, a red message appears below the link. Edit, replace or clear the link to dismiss it. You can also retry the same post.
 
 FxTwitter can use X’s translation or another translation service, so wording may differ from **Show translation** on X. Very short or mixed-language posts can be hard to identify. A translated caption cannot stand in for an entire attached article. The reader can still read English articles.
 
@@ -28,7 +34,7 @@ The other required permission, `offscreen`, lets audio continue with the popup c
 - Use **Space** to play or pause. **Shift + >** speeds up and **Shift + <** slows down, one step at a time from 1× through 1.25× and 1.5× to 2×.
 - Subtitles start on. While the popup is open, the current phrase appears below the link. Close the popup and the phrase floats in the upper right of the same tab, even if you closed it while audio was preparing. Reopen the popup to bring the text back inside. Click the floating text or use **Subtitles** to turn both views off. The extension remembers your choice.
 - Chrome may ask for optional scripting access when you start playback with subtitles on. If you decline or Chrome restricts the page, subtitles still work inside the popup. Turning them off asks Chrome to release scripting access.
-- Open **?** for shortcuts, theme and **Reading will begin automatically**. This switch starts on. Turn it off before or during preparation to wait for Play.
+- Open **?** for shortcuts, theme and **Play when ready**. This switch starts on. Turn it off before or during preparation to wait for Play.
 
 The text comes from an independent service. Some deleted, private or truncated posts and articles are unavailable. The extension reads one post at a time and skips replies and linked threads. Preparation time depends on post length and hardware. The extension checks supported graphics hardware and falls back to the processor when necessary.
 

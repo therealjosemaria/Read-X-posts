@@ -1,6 +1,6 @@
 {
   "name": "read-x-posts",
-  "version": "0.16.5",
+  "version": "0.16.6",
   "private": true,
   "description": "Read one public X post aloud in Chrome using on-device speech.",
   "engines": {

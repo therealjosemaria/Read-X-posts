@@ -7,12 +7,12 @@ const src=file=>fs.readFileSync(require.resolve('../src/extension/'+file),'utf8'
 const link='https://x.com/example/status/123456789?s=20';
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
-async function setup(t,{clipboard=()=>link,popup=true,state={mode:'idle'},storage=new Map([['readx.clipboardMode','auto']]),allow=true}={}) {
+async function setup(t,{clipboard=()=>link,popup=true,state={mode:'idle'},storage=new Map([['readx.clipboardMode','onOpen']]),allow=true}={}) {
   const dom=new JSDOM(src('reader.html'),{url:'chrome-extension://readx/reader.html',runScripts:'outside-only'});
   const w=dom.window,doc=w.document;
   t.after(()=>w.close());
   const calls=[],commands=[],queries=[],injections=[];
-  const requests=[],removed=[],grants=new Set(allow && storage instanceof Map && storage.get('readx.clipboardMode')==='auto'?['clipboardRead']:[]);
+  const requests=[],removed=[],grants=new Set(allow && storage instanceof Map && ['onOpen','auto'].includes(storage.get('readx.clipboardMode'))?['clipboardRead']:[]);
   let reads=0,background;
   function readClipboard(){reads++;return clipboard(w);}
   doc.hasFocus=()=>true;
@@ -60,15 +60,18 @@ async function setup(t,{clipboard=()=>link,popup=true,state={mode:'idle'},storag
   return {w,doc,calls,commands,requests,removed,grants,queries,injections,reads:()=>reads,
     get background(){return background;},field:doc.querySelector('#link')};
 }
-test('toolbar popup reads once, strips tracking and waits for Play',async t=>{
+test('approved toolbar popup starts once with only the decimal ID and no permission prompt',async t=>{
   const p=await setup(t);
   p.w.dispatchEvent(new p.w.Event('focus'));
   assert.equal(p.reads(),1);
   assert.equal(p.field.value,'https://x.com/i/status/123456789');
-  assert.deepEqual(p.calls,['state']);
-  assert.equal(p.doc.querySelector('select'),null);
-  p.doc.querySelector('#listen').click();
   assert.deepEqual(p.calls,['state','play']);
+  assert.equal(p.commands[1].fromClipboard,true);
+  assert.equal(p.commands[1].value,'123456789');
+  assert.doesNotMatch(JSON.stringify(p.commands),/example|s=20/);
+  assert.deepEqual(p.requests,[]);
+  assert.equal(p.doc.getElementById('listen').textContent,'Cancel');
+  assert.equal(p.doc.querySelector('select'),null);
 });
 test('a non-popup window cannot read the clipboard',async t=>{
   const p=await setup(t,{popup:false});
@@ -138,7 +141,7 @@ function space(p,target,options={}) {
   return target.dispatchEvent(new p.w.KeyboardEvent('keydown',
     {key:' ',code:'Space',bubbles:true,cancelable:true,...options}));
 }
-test('Space starts a copied link once and cannot cancel a pending lookup',async t=>{
+test('Space cannot duplicate or cancel an automatic lookup',async t=>{
   const p=await setup(t);
   assert.equal(space(p,p.doc.activeElement),false);
   await tick();
@@ -168,7 +171,7 @@ test('Space skips buffering and replays completed audio',async t=>{
 });
 
 test('shortcut help opens on hover or focus, pins on click and dismisses without playing',async t=>{
-  const p=await setup(t);
+  const p=await setup(t,{clipboard:()=>''});
   const help=p.doc.getElementById('help'),panel=p.doc.getElementById('shortcuts');
   assert.equal(help.closest('header'),null);
   assert.ok(help.closest('footer'));
@@ -217,7 +220,7 @@ test('Read X posts uses the same casing in Chrome, the popup and the toolbar',as
 });
 
 test('minimal header and visible idle timeline',async t=>{
-  const {doc}=await setup(t);
+  const {doc}=await setup(t,{storage:new Map()});
   assert.doesNotMatch(doc.querySelector('header').textContent,/Michael|Kokoro/i);
   assert.equal(doc.querySelector('#transport').hidden,false);
   assert.equal(doc.querySelector('#progress').hidden,false);
@@ -254,7 +257,7 @@ test('prepared audio displays a seekable timeline with current and total time',a
 });
 
 test('theme choices stay local and never trigger playback',async t=>{
-  const {doc,w,calls}=await setup(t);
+  const {doc,w,calls}=await setup(t,{clipboard:()=>''});
   const choices=[...doc.querySelectorAll('#theme input')];
   assert.deepEqual(choices.map(input=>input.value),['auto','light','dark']);
   assert.equal(choices[0].checked,true);
@@ -269,9 +272,9 @@ test('theme choices stay local and never trigger playback',async t=>{
 
 test('Paste & Play gets a new copied link and starts just once',async t=>{
   let copied=link;
-  const p=await setup(t,{clipboard:()=>copied});
+  const p=await setup(t,{clipboard:()=>copied,state:{mode:'done',id:'123456789'}});
   const options=p.doc.getElementById('pasteOptions');
-  assert.equal(p.doc.getElementById('listen').textContent,'Play');
+  assert.equal(p.doc.getElementById('listen').textContent,'Replay');
   copied='https://x.com/example/status/456?s=private';
   options.click();
   assert.equal(options.getAttribute('aria-expanded'),'true');
@@ -299,8 +302,9 @@ test('empty popup can paste and play after clipboard changes',async t=>{
   assert.deepEqual(p.background.lookups,['https://x.com/i/status/123456789']);
 });
 test('invalid clipboard does not fall back to playing a previously filled link',async t=>{
-  let copied=link;
+  let copied='';
   const p=await setup(t,{clipboard:()=>copied});
+  pasteEvent(p,link);
   const old=p.field.value;
   copied='private notes '+link;
   p.doc.getElementById('pasteOptions').click();
@@ -329,8 +333,8 @@ test('Paste alone and menu dismissal never trigger playback',async t=>{
 });
 
 test('autoplay defaults on, persists locally, and sends the choice with a new post',async t=>{
-  const storage=new Map([['readx.clipboardMode','auto']]);
-  const p=await setup(t,{storage});
+  const storage=new Map([['readx.clipboardMode','onOpen']]);
+  const p=await setup(t,{storage,clipboard:()=>''});
   assert.deepEqual([...p.doc.querySelectorAll('#speedChoices button')].map(b=>+b.value),[1,1.25,1.5,2]);
   const toggle=p.doc.querySelector('#autoplay');
   assert.equal(toggle.checked,true);
@@ -340,20 +344,20 @@ test('autoplay defaults on, persists locally, and sends the choice with a new po
   assert.deepEqual(p.calls,['state']);
   const q=await setup(t,{storage});
   assert.equal(q.doc.querySelector('#autoplay').checked,false);
-  q.doc.querySelector('#listen').click();
+  assert.equal(q.commands.at(-1).type,'play');
   assert.equal(q.commands.at(-1).autoplay,false);
   assert.ok(q.doc.querySelector('#shortcuts #autoplayRow #autoplay'));
   assert.equal(q.doc.querySelector('#shortcuts').hidden,true);
 });
 test('changing automatic playback while buffering keeps the countdown and current post',async t=>{
   const p=await setup(t,{state:{mode:'buffering',id:'555',remaining:76,autoplay:true}});
-  assert.match(p.doc.querySelector('#autoplayText').textContent,/begin automatically/);
+  assert.equal(p.doc.querySelector('#autoplay').checked,true);
   p.doc.querySelector('#autoplay').click();
   await tick();
   assert.deepEqual(p.calls,['state','autoplay']);
   assert.equal(p.commands.at(-1).value,false);
   assert.match(p.doc.querySelector('#status').textContent,/1:16 left/);
-  assert.match(p.doc.querySelector('#autoplayText').textContent,/Press Play/);
+  assert.equal(p.doc.querySelector('#autoplay').checked,false);
 });
 test('a ready post survives reopening, skips the clipboard and plays on Space',async t=>{
   const p=await setup(t,{state:{mode:'ready',id:'555',duration:88,position:0,autoplay:false}});
@@ -374,10 +378,10 @@ test('the popup distinguishes a GPU check from verified GPU preparation',async t
   assert.equal(doc.querySelector('#listen').textContent,'Cancel');
 });
 
-test('first open goes straight to a focused player with one-click Paste & Play',async t=>{
+test('first open offers Enable & Play without reading before approval',async t=>{
   const storage=new Map();
   const p=await setup(t,{storage});
-  assert.equal(p.doc.getElementById('privacy').hidden,true);
+  assert.equal(p.doc.getElementById('privacy'),null);
   assert.doesNotMatch(p.doc.body.textContent,/Welcome to|agree and continue/i);
   assert.equal(p.doc.activeElement,p.field);
   assert.equal(p.reads(),0);
@@ -385,7 +389,9 @@ test('first open goes straight to a focused player with one-click Paste & Play',
   assert.deepEqual(p.calls,['state']);
   const play=p.doc.getElementById('listen');
   assert.equal(play.disabled,false);
-  assert.equal(play.textContent,'Paste & Play');
+  assert.equal(play.textContent,'Enable & Play');
+  assert.equal(p.doc.querySelector('#autoHint').hidden,false);
+  assert.equal(play.getAttribute('aria-describedby'),'autoHint');
   play.click();
   await tick();
   assert.equal(p.reads(),1);
@@ -393,14 +399,17 @@ test('first open goes straight to a focused player with one-click Paste & Play',
   assert.deepEqual(p.background.lookups,['https://x.com/i/status/123456789']);
   assert.equal(p.commands.at(-1).value,undefined);
   assert.equal(p.doc.getElementById('listen').textContent,'Cancel');
-  assert.equal(storage.has('readx.clipboardMode'),false);
+  assert.equal(storage.get('readx.clipboardMode'),'onOpen');
+  assert.ok(p.grants.has('clipboardRead'));
+  assert.equal(p.doc.querySelector('#autoHint').hidden,true);
   const reopened=await setup(t,{storage});
-  assert.equal(reopened.doc.getElementById('privacy').hidden,true);
-  assert.equal(reopened.reads(),0);
+  assert.equal(reopened.reads(),1);
+  assert.deepEqual(reopened.calls,['state','play']);
 });
 
 test('Paste & Play survives popup destruction during permission approval, exactly once',async t=>{
-  const p=await setup(t,{storage:new Map([['readx.autoplay','false']])});
+  const storage=new Map([['readx.autoplay','false']]);
+  const p=await setup(t,{storage});
   p.doc.querySelector('#speedChoices button[value="1.5"]').click();
   await tick();
   let grant;
@@ -422,7 +431,8 @@ test('Paste & Play survives popup destruction during permission approval, exactl
   grant();
   await done;
   assert.equal(p.reads(),1);
-  assert.deepEqual(p.removed,[['clipboardRead']]);
+  assert.deepEqual(p.removed,[]);
+  assert.equal(storage.get('readx.clipboardMode'),'onOpen');
   assert.equal(p.background.documents.length,1);
   assert.ok(p.background.documents[0].reasons.includes('CLIPBOARD'));
   assert.deepEqual(p.background.lookups,['https://x.com/i/status/123456789']);
@@ -455,7 +465,7 @@ test('edits cancel a pending approval without reading or overwriting the new lin
 
 test('invalid or inaccessible clipboard never starts playback or keeps manual access',async t=>{
   for (const clipboard of [()=>'',()=>'notes '+link,()=>{throw Error('unavailable');}]) {
-    const p=await setup(t,{storage:new Map(),clipboard});
+    const p=await setup(t,{storage:new Map([['readx.clipboardMode','manual']]),clipboard});
     await p.doc.getElementById('listen').onclick();
     assert.equal(p.reads(),1);
     assert.equal(p.grants.size,0);
@@ -496,56 +506,69 @@ test('manual input and keyboard playback work from first open without a clipboar
 test('unavailable or unknown preferences default to manual paste without a prompt',async t=>{
   for (const storage of [new Map([['readx.clipboardMode','unexpected']]),{get(){throw Error('unavailable');}}]) {
     const p=await setup(t,{storage});
-    assert.equal(p.doc.getElementById('privacy').hidden,true);
+    assert.equal(p.doc.getElementById('privacy'),null);
     assert.equal(p.reads(),0);
     assert.deepEqual(p.calls,['state']);
   }
 });
 function openSettings(p) {
   p.doc.getElementById('help').click();
-  p.doc.getElementById('privacySettings').click();
-  assert.equal(p.doc.getElementById('privacy').hidden,false);
+  assert.equal(p.doc.getElementById('shortcuts').hidden,false);
+  assert.equal(p.doc.getElementById('privacySettings'),null);
 }
-test('clipboard settings can be dismissed without changing the link or starting playback',async t=>{
-  const storage=new Map();
-  const p=await setup(t,{storage});
-  p.field.value=link;
-  p.field.dispatchEvent(new p.w.Event('input',{bubbles:true}));
+test('clipboard and playback settings are independent switches inside the question mark',async t=>{
+  const storage=new Map(),p=await setup(t,{storage});
+  pasteEvent(p,link);
   openSettings(p);
-  assert.equal(p.doc.getElementById('manualPaste').getAttribute('aria-pressed'),'true');
-  space(p,p.doc.activeElement);
-  p.w.dispatchEvent(new p.w.KeyboardEvent('keydown',{key:'>',shiftKey:true}));
+  const toggle=p.doc.querySelector('#shortcuts #autoFill');
+  assert.equal(toggle.getAttribute('role'),'switch');
+  assert.equal(toggle.checked,false);
+  toggle.focus();
+  assert.equal(space(p,toggle),true);
   p.w.dispatchEvent(new p.w.KeyboardEvent('keydown',{key:'Escape'}));
-  assert.equal(p.doc.getElementById('privacy').hidden,true);
-  assert.equal(p.doc.activeElement,p.field);
-  assert.equal(p.field.value,link);
+  assert.equal(p.doc.getElementById('shortcuts').hidden,true);
+  assert.equal(p.doc.activeElement,p.doc.getElementById('help'));
+  assert.equal(p.field.value,'https://x.com/i/status/123456789');
   assert.equal(storage.has('readx.clipboardMode'),false);
   assert.equal(p.reads(),0);
   assert.deepEqual(p.calls,['state']);
 });
-test('auto-fill is opt-in, persists and can be turned off under help',async t=>{
-  const storage=new Map();
-  const p=await setup(t,{storage});
+
+test('switching automatic lookup on and off never interrupts a session',async t=>{
+  const storage=new Map([['readx.clipboardMode','manual']]);
+  const state={mode:'paused',id:'555',position:2,duration:8};
+  const p=await setup(t,{storage,state});
   openSettings(p);
   p.doc.getElementById('autoFill').click();
   await tick();
-  assert.equal(p.reads(),1);
-  assert.equal(p.field.value,'https://x.com/i/status/123456789');
-  assert.equal(storage.get('readx.clipboardMode'),'auto');
+  assert.equal(p.reads(),0);
+  assert.equal(p.field.value,'https://x.com/i/status/555');
+  assert.equal(storage.get('readx.clipboardMode'),'onOpen');
   assert.deepEqual(p.calls,['state','enableAutoFill']);
-  const reopened=await setup(t,{storage});
-  assert.equal(reopened.reads(),1);
+  assert.deepEqual(p.requests,[['clipboardRead','scripting']]);
+  const reopened=await setup(t,{storage,state});
+  assert.equal(reopened.reads(),0);
   openSettings(reopened);
-  assert.equal(reopened.doc.getElementById('autoFill').getAttribute('aria-pressed'),'true');
-  reopened.doc.getElementById('autoFill').click();
-  await tick();
-  assert.equal(reopened.reads(),1);
-  openSettings(reopened);
-  reopened.doc.getElementById('manualPaste').click();
+  const toggle=reopened.doc.getElementById('autoFill');
+  assert.equal(toggle.checked,true);
+  toggle.click();
   await tick();
   assert.equal(storage.get('readx.clipboardMode'),'manual');
-  assert.equal(reopened.reads(),1);
+  assert.deepEqual(reopened.removed,[['clipboardRead']]);
   assert.equal((await setup(t,{storage})).reads(),0);
+});
+
+test('an old fill-only grant cannot implicitly authorize external lookups',async t=>{
+  const storage=new Map([['readx.clipboardMode','auto']]);
+  const p=await setup(t,{storage});
+  assert.ok(p.grants.has('clipboardRead'));
+  assert.equal(p.reads(),0);
+  assert.deepEqual(p.requests,[]);
+  assert.deepEqual(p.calls,['state']);
+  assert.equal(p.doc.getElementById('listen').textContent,'Enable & Play');
+  await p.doc.getElementById('listen').onclick();
+  assert.equal(p.reads(),1);
+  assert.equal(storage.get('readx.clipboardMode'),'onOpen');
 });
 
 test('the toolbar grants activeTab, with optional scripting and no persistent host access',()=>{
@@ -594,8 +617,8 @@ test('Auto-fill keeps the translation error for the same post and clears it for 
   assert.deepEqual(same.calls,['state']);
   const fresh=await setup(t,{state:untranslated(),clipboard:()=> 'https://x.com/other/status/555'});
   assert.equal(fresh.field.value,'https://x.com/i/status/555');
-  assert.equal(fresh.doc.getElementById('status').textContent,'');
-  assert.deepEqual(fresh.calls,['state','stop']);
+  assert.equal(fresh.doc.getElementById('status').textContent,'Loading post…');
+  assert.deepEqual(fresh.calls,['state','play']);
 });
 
 test('pasting a new link before the popup reconnects discards a late translation error',async t=>{
@@ -614,7 +637,7 @@ test('native paste accepts just the post, discards unrelated data and never asks
   const p=await setup(t,{storage,allow:false});
   assert.equal(p.doc.getElementById('lookupNotice'),null);
   assert.doesNotMatch(p.doc.querySelector('main').textContent,/FxTwitter|IP address/i);
-  assert.match(p.doc.getElementById('privacy').textContent,/FxTwitter.*post number.*IP address/i);
+  assert.equal(p.doc.getElementById('privacy'),null);
   pasteEvent(p,'personal text');
   assert.equal(p.field.value,'');
   pasteEvent(p,'[Some private label]('+link+')');
@@ -634,9 +657,10 @@ test('declining clipboard permission does not read anything or start a lookup',a
   await p.doc.getElementById('listen').onclick();
   assert.match(p.doc.getElementById('status').textContent,/manually/);
   openSettings(p);
-  await p.doc.getElementById('autoFill').onclick();
+  p.doc.getElementById('autoFill').click();
+  await tick();
   assert.equal(storage.get('readx.clipboardMode'),'manual');
-  assert.deepEqual(p.requests,[['clipboardRead','scripting'],['clipboardRead']]);
+  assert.deepEqual(p.requests,[['clipboardRead','scripting'],['clipboardRead','scripting']]);
   assert.equal(p.reads(),0);
   assert.deepEqual(p.calls,['state','pastePlay','enableAutoFill']);
   assert.deepEqual(p.background.documents,[]);
@@ -705,7 +729,7 @@ test('Auto-fill approval survives a closed popup and never triggers playback',as
   const result=await r.send({type:'enableAutoFill'});
   assert.equal(result.autoFill,true);
   assert.equal(releases,0);
-  assert.deepEqual([...values],[['readx.clipboardMode','auto']]);
+  assert.deepEqual([...values],[['readx.clipboardMode','onOpen']]);
   assert.equal(reads,0);
   assert.deepEqual(r.lookups,[]);
 });
@@ -799,9 +823,58 @@ test('a saved subtitle opt-out skips tab access and scripting on Paste & Play',a
 });
 
 test('a failed paste preserves scripting already in use for subtitles',async t=>{
-  const p=await setup(t,{clipboard:()=>'',storage:new Map()});
+  const p=await setup(t,{clipboard:()=>'',storage:new Map([['readx.clipboardMode','manual']])});
   p.grants.add('scripting');
   await p.doc.getElementById('listen').onclick();
   assert.deepEqual(p.removed,[['clipboardRead']]);
   assert.deepEqual([...p.grants],['scripting']);
+});
+
+test('automatic playback uses an existing scripting grant without requesting permission again',async t=>{
+  for (const scripting of [true,false]) {
+    const p=await setup(t);
+    if (scripting) p.grants.add('scripting');
+    const background=pasteWorker(p.w.chrome.permissions,()=>assert.fail('Do not reread the clipboard'),{
+      localStorage:p.w.localStorage,tabs:p.w.chrome.tabs,scripting:p.w.chrome.scripting
+    });
+    const state=await background.send(p.commands[1]);
+    assert.equal(state.mode,'loading');
+    assert.deepEqual(p.requests,[]);
+    assert.deepEqual(background.lookups,['https://x.com/i/status/123456789']);
+    assert.equal(background.commands.at(-1).captionTabId,scripting?42:undefined);
+  }
+});
+
+test('closing, editing or disabling during a delayed clipboard read cancels the automatic lookup',async t=>{
+  for (const action of ['close','edit','disable']) {
+    const pending=Promise.withResolvers();
+    const p=await setup(t,{clipboard:()=>pending.promise});
+    assert.equal(p.reads(),1);
+    if (action==='close') p.w.dispatchEvent(new p.w.Event('pagehide'));
+    if (action==='edit') pasteEvent(p,'https://x.com/other/status/555');
+    if (action==='disable') p.doc.getElementById('autoFill').click();
+    pending.resolve(link);
+    await tick();
+    assert.deepEqual(p.calls,['state']);
+    assert.equal(p.field.value,action==='edit'?'https://x.com/i/status/555':'');
+  }
+});
+
+test('opening an active post never checks a newer clipboard link',async t=>{
+  for (const mode of ['playing','loading','buffering','paused','ready']) {
+    const p=await setup(t,{state:{mode,id:'555',duration:15,position:5}});
+    assert.equal(p.reads(),0);
+    assert.equal(p.field.value,'https://x.com/i/status/555');
+    assert.deepEqual(p.calls,['state']);
+  }
+});
+
+test('Paste & Play from the menu remains a one-time action before setup',async t=>{
+  const storage=new Map();
+  const p=await setup(t,{storage});
+  await p.doc.getElementById('pastePlay').onclick();
+  assert.equal(p.reads(),1);
+  assert.equal(p.grants.has('clipboardRead'),false);
+  assert.equal(storage.has('readx.clipboardMode'),false);
+  assert.deepEqual(p.background.lookups,['https://x.com/i/status/123456789']);
 });

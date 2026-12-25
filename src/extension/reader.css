@@ -14,16 +14,9 @@
 [hidden],#status:empty{display:none!important}
 body{width:388px;margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Helvetica Neue","Segoe UI",Arial,sans-serif}
 main{padding:18px 18px 20px}
-#privacy{padding:20px;font-size:14px;line-height:1.5}
-#privacy h2{font-size:19px;margin:0;letter-spacing:-.4px}
-#privacy p{margin:10px 0}
-#privacy div{display:flex;gap:10px;margin-top:17px}
-#privacy button{flex:1;border:1px solid var(--line);min-height:40px}
-#privacy button[aria-pressed=true]{background:var(--primary);color:var(--bg);border-color:transparent}
-#privacySettings{color:var(--accent);font-size:13px;width:100%;min-height:25px;margin-top:2px}
-body:has(#privacy:not([hidden])) main{display:none}
+#autoHint{font-size:13px;line-height:1.4;color:var(--muted);margin:10px 0 0}
 /* The menu opens to the left of the help button so the popup never jumps on hover. */
-body:has(#privacy[hidden]) main:has(#privacySettings:not([hidden])){display:flex;flex-direction:column;justify-content:space-between;min-height:246px}
+main:has(#autoFillRow:not([hidden])){display:flex;flex-direction:column;justify-content:space-between;min-height:246px}
 header,.entry,#transport,footer{display:flex;align-items:center;gap:9px}
 #brand{margin:0}
 #brand svg{display:block;width:32px;height:32px}
@@ -61,15 +54,15 @@ kbd{display:inline-block;text-align:center;min-width:23px;padding:0 6px;border-r
 #caption{margin-top:12px;border-left:3px solid var(--focus);padding:6px 10px;font-size:16px;line-height:1.45;overflow-wrap:anywhere;user-select:text}
 #transport,#status{margin-top:13px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
 #status[data-error=true]{margin-top:8px;color:var(--error)}
-#autoplayRow{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px;margin-top:4px;font-size:13px;cursor:pointer}
-#autoplay{position:relative;flex:none;appearance:none;width:42px;height:22px;border-radius:999px;background:var(--muted);margin:0;padding:3px;cursor:pointer}
-#autoplay::before{content:"";display:block;width:16px;height:16px;border-radius:50%;background:var(--bg)}
+.switchRow{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:29px;margin-top:3px;font-size:13px;cursor:pointer}
+.switchRow input{position:relative;flex:none;appearance:none;width:42px;height:22px;border-radius:999px;background:var(--muted);margin:0;padding:3px;cursor:pointer}
+.switchRow input::before{content:"";display:block;width:16px;height:16px;border-radius:50%;background:var(--bg)}
 /* Draw the power symbols in the open half of the track. */
-#autoplay::after{content:"";position:absolute;top:6px;right:7px;box-sizing:border-box;width:10px;height:10px;border:2px solid var(--bg);border-radius:50%}
-#autoplay:checked{background:var(--primary)}
-#autoplay:checked::before{transform:translateX(20px)}
-#autoplay:checked::after{right:auto;left:11px;width:2px;border:0;border-radius:1px;background:var(--bg)}
-#autoplay:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+.switchRow input::after{content:"";position:absolute;top:6px;right:7px;box-sizing:border-box;width:10px;height:10px;border:2px solid var(--bg);border-radius:50%}
+.switchRow input:checked{background:var(--primary)}
+.switchRow input:checked::before{transform:translateX(20px)}
+.switchRow input:checked::after{right:auto;left:11px;width:2px;border:0;border-radius:1px;background:var(--bg)}
+.switchRow input:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
 #transport{min-height:30px}
 #progress,#buffer{min-width:0;flex:1;margin:0;accent-color:var(--focus)}
 #progress{height:28px;cursor:pointer;appearance:none;background:transparent}

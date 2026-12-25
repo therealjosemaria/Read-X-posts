@@ -28,7 +28,7 @@ function pasteCopiedId() {
 
 // At most one automatic read per popup. Explicit paste actions read again. Do not read on focus changes,
 // background playback, or when the bundled page is opened as a normal tab.
-async function copiedPost(justEnabled=false) {
+async function copiedPost() {
   if (!chrome.extension.getViews({type:'popup'}).includes(window)) return;
   const events=new AbortController();
   let edited=false;
@@ -37,7 +37,7 @@ async function copiedPost(justEnabled=false) {
   }
   try {
     if (!document.hasFocus()) await new Promise(resolve=>setTimeout(resolve,80));
-    if (edited || (!justEnabled && !document.hasFocus())) return;
+    if (edited || !document.hasFocus()) return;
     const id=await readCopiedId();
     if (!edited && id) return id;
   } catch {

@@ -8,13 +8,6 @@
 <link rel="stylesheet" href="reader.css">
 </head>
 <body>
-<section id="privacy" aria-labelledby="privacyHeading" hidden>
-  <h2 id="privacyHeading">Clipboard &amp; privacy</h2>
-  <p>Paste into the field without granting clipboard access. After approval, Paste &amp; Play checks the clipboard once and starts a valid link even if the popup closes. Paste only fills the field. Auto-fill checks for a link when you open the idle popup.</p>
-  <p>On Play, FxTwitter receives the post number and sees your IP address. For other languages, it may use a translation service to get the public post in English. Your original link, other clipboard text and audio stay on this device.</p>
-  <p>Opening the popup grants temporary access to this tab. We use it only to add and remove floating subtitles. We don’t read the page’s text or change what you enter on the site.</p>
-  <div><button id="manualPaste" type="button">Paste manually</button><button id="autoFill" type="button">Auto-fill</button></div>
-</section>
 <main>
   <header>
     <h1 id="brand" aria-label="Read X posts"><!-- Read X posts icon --></h1>
@@ -37,6 +30,7 @@
       </div>
     </div>
   </div>
+  <p id="autoHint" hidden>Load X links from your clipboard now and each time you open the player.</p>
   <div id="caption" dir="auto" hidden></div>
   <div id="status" role="status"></div>
   <div id="transport">
@@ -74,11 +68,14 @@
           <label><input type="radio" name="theme" value="light">Light</label>
           <label><input type="radio" name="theme" value="dark">Dark</label>
         </div>
-        <label id="autoplayRow">
-          <span id="autoplayText">Reading will begin automatically</span>
-          <input id="autoplay" type="checkbox" role="switch" aria-label="Start reading automatically when ready" checked>
+        <label id="autoFillRow" class="switchRow" hidden>
+          <span>Load copied X links on open</span>
+          <input id="autoFill" type="checkbox" role="switch">
         </label>
-        <button id="privacySettings" type="button" hidden>Clipboard &amp; privacy</button>
+        <label id="autoplayRow" class="switchRow">
+          <span>Play when ready</span>
+          <input id="autoplay" type="checkbox" role="switch" checked>
+        </label>
       </section>
     </div>
   </footer>
