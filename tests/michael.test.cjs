@@ -6,7 +6,7 @@ const vm=require('node:vm');
 const code=fs.readFileSync(require.resolve('../src/extension/michael.js'),'utf8');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
-function setup(pasteCopiedId,postLoader) {
+function setup(pasteCopiedId,postLoader,localStorage) {
   let now=0,timeout;
   const workers=[],plays=[],requests=[],media=[],blobs=[],revoked=[];
   class Worker {
@@ -36,7 +36,7 @@ function setup(pasteCopiedId,postLoader) {
       revokeObjectURL(url){revoked.push(url);}},
     performance:{now:()=>now},location:{protocol:'http:'},AbortController,
     setTimeout:fn=>timeout=fn,clearTimeout:()=>{timeout=null;},
-    pasteCopiedId,PostLink,StillRead:require('../src/reader-core.js')
+    pasteCopiedId,PostLink,localStorage,StillRead:require('../src/reader-core.js')
   });
   return {workers,media,plays,requests,blobs,revoked,dispatch,
     state:()=>dispatch({type:'state'}),advance:ms=>{now+=ms;},
@@ -50,6 +50,20 @@ function setup(pasteCopiedId,postLoader) {
       return job;
     }};
 }
+
+test('a new offscreen player honors the saved subtitle choice before Paste & Play',async()=>{
+  for (const saved of [null,'false','true']) {
+    const r=setup(()=>'123456789',undefined,{getItem:key=>key==='readx.subtitles'?saved:null});
+    r.dispatch({type:'pastePlay'});
+    await tick();
+    const [job]=r.workers;
+    job.send({total:1,backend:'wasm'});
+    job.send({completed:1,passageEnd:0,pcm:new Int16Array(24000)});
+    assert.equal(r.state().mode,'playing');
+    assert.equal(r.state().subtitles,saved!=='false');
+    assert.equal(r.state().caption,saved==='false'?'':'First line.');
+  }
+});
 
 test('untranslated posts never reach synthesis and the same Paste & Play can retry in English',async t=>{
   let available=false;
@@ -75,7 +89,7 @@ test('untranslated posts never reach synthesis and the same Paste & Play can ret
   assert.equal(job.parts.join(' '),translation.text);
   job.send({total:2,backend:'wasm'});
   for (const index of [0,1]) job.send({completed:index+1,passageEnd:index,pcm:new Int16Array(24000)});
-  assert.equal(r.dispatch({type:'subtitles',value:true}).caption,'The train is late.');
+  assert.equal(r.state().caption,'The train is late.');
   assert.equal(r.state().mode,'playing');
   r.media[0].currentTime=1;
   assert.equal(r.state().caption,'Wait on platform three.');
@@ -312,8 +326,8 @@ test('captions use passage sample offsets at all speeds, through pause, seek and
   for(const [n,index] of [[10,null],[20,0],[60,1],[100,2]]) {
     job.send({completed:n,passageEnd:index,pcm:new Int16Array((n<=20?5:40)*24000)});
   }
-  assert.equal(r.state().caption,'');
-  assert.equal(r.dispatch({type:'subtitles',value:true}).caption,'First line.');
+  assert.equal(r.state().subtitles,true);
+  assert.equal(r.state().caption,'First line.');
   r.media[0].currentTime=9.99;
   assert.equal(r.state().caption,'First line.');
   r.media[0].currentTime=10;

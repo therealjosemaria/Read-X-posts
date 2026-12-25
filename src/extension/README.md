@@ -34,4 +34,4 @@ Misaki.js prepares US English pronunciations and ONNX Runtime Web generates spee
 
 ## Privacy
 
-The extension requests clipboard access only for its paste buttons, the corresponding keyboard action or Auto-fill. In manual mode it releases that access after reading. Enable **Subtitles** on a regular webpage and allow optional scripting if prompted. Close the popup to float the current phrase. Turn subtitles off or click the floating text to dismiss it and release scripting access. If you decline or use a restricted page, you can still follow captions in the popup.
+The extension requests clipboard access only for its paste buttons, the corresponding keyboard action or Auto-fill. In manual mode it releases that access after reading. Subtitles appear in the popup by default. The **Subtitles** button turns them off or back on and saves your choice locally. For floating captions, select the pop-out icon beside a caption, allow scripting if prompted and close the popup. Turn subtitles off or click the floating text to dismiss it and release scripting access. If you decline or use a restricted page, you can still follow captions in the popup.

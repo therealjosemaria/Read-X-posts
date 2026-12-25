@@ -100,26 +100,38 @@ test('reopening during preparation restores progress without a clipboard read',a
   assert.equal(p.doc.querySelector('progress').value,45);
   assert.match(p.doc.querySelector('#status').textContent,/1:16 left/);
   assert.equal(p.doc.querySelector('#listen').textContent,'Cancel');
-  assert.equal(p.doc.querySelector('[aria-pressed=true]').value,'2');
+  assert.equal(p.doc.querySelector('#speedChoices [aria-pressed=true]').value,'2');
 });
 test('popup shortcuts move one step, never wrap or repeat',async t=>{
   const p=await setup(t);
   const press=(key,repeat=false)=>p.w.dispatchEvent(new p.w.KeyboardEvent('keydown',{key,repeat,shiftKey:true}));
-  const value=()=>+p.doc.querySelector('[aria-pressed=true]').value;
+  const value=()=>+p.doc.querySelector('#speedChoices [aria-pressed=true]').value;
   press('>',true);
   assert.equal(value(),1);
   for (const n of [1.25,1.5,2,2]) {press('>');assert.equal(value(),n);}
   for (const n of [1.5,1.25,1,1]) {press('<');assert.equal(value(),n);}
 });
 
-test('subtitles are opt-in and the toggle does not initiate playback',async t=>{
-  const p=await setup(t);
+test('popup subtitles default on and remember an opt-out without triggering playback or scripting',async t=>{
+  const storage=new Map();
+  const p=await setup(t,{storage});
   const toggle=p.doc.querySelector('#subtitles');
+  assert.equal(toggle.getAttribute('aria-pressed'),'true');
+  assert.equal(p.doc.querySelector('#captionRow').hidden,true);
+  assert.deepEqual(p.requests,[]);
+  assert.deepEqual(p.queries,[]);
+  await toggle.onclick();
   assert.equal(toggle.getAttribute('aria-pressed'),'false');
-  assert.equal(p.doc.querySelector('#caption').hidden,true);
-  toggle.click();
-  await tick();
+  assert.equal(storage.get('readx.subtitles'),'false');
   assert.deepEqual(p.calls,['state','subtitles']);
+  const reopened=await setup(t,{storage});
+  const again=reopened.doc.getElementById('subtitles');
+  assert.equal(again.getAttribute('aria-pressed'),'false');
+  await again.onclick();
+  assert.equal(again.getAttribute('aria-pressed'),'true');
+  assert.equal(storage.get('readx.subtitles'),'true');
+  assert.deepEqual(reopened.requests,[]);
+  assert.deepEqual(reopened.queries,[]);
 });
 
 function space(p,target,options={}) {
@@ -586,8 +598,9 @@ test('pasting a new link before the popup reconnects discards a late translation
 test('native paste accepts just the post, discards unrelated data and never asks for permission',async t=>{
   const storage=new Map();
   const p=await setup(t,{storage,allow:false});
-  assert.equal(p.doc.getElementById('lookupNotice').hidden,false);
-  assert.match(p.doc.getElementById('lookupNotice').textContent,/FxTwitter.*post ID.*IP/i);
+  assert.equal(p.doc.getElementById('lookupNotice'),null);
+  assert.doesNotMatch(p.doc.querySelector('main').textContent,/FxTwitter|IP address/i);
+  assert.match(p.doc.getElementById('privacy').textContent,/FxTwitter.*post number.*IP address/i);
   pasteEvent(p,'personal text');
   assert.equal(p.field.value,'');
   pasteEvent(p,'[Some private label]('+link+')');
@@ -713,13 +726,19 @@ test('Stop drops the current post link without looking at the active tab',async 
   assert.deepEqual(p.queries,[]);
 });
 
-test('the first Subtitles click adds the caption script to just the active tab',async t=>{
-  const p=await setup(t,{storage:new Map(),state:{mode:'playing',id:'123',position:3,duration:10}});
+test('only the float control asks for scripting and adds captions to the active tab',async t=>{
+  const p=await setup(t,{storage:new Map(),state:{mode:'playing',id:'123',position:3,duration:10,caption:'A phrase'}});
   assert.deepEqual(p.queries,[]);
   assert.deepEqual(p.requests,[]);
   const toggle=p.doc.getElementById('subtitles');
-  await toggle.onclick();
+  const float=p.doc.getElementById('floatSubtitles');
+  assert.equal(toggle.getAttribute('aria-pressed'),'true');
+  assert.equal(p.doc.getElementById('caption').textContent,'A phrase');
+  assert.equal(p.doc.getElementById('subtitleNote').hidden,true);
+  assert.equal(float.hidden,false);
+  await float.onclick();
   await tick();
+  assert.equal(float.hidden,true);
   assert.deepEqual(p.requests,[['scripting']]);
   assert.deepEqual(p.queries,[{active:true,currentWindow:true}]);
   assert.deepEqual(p.injections,[{target:{tabId:42},files:['overlay.js']}]);
@@ -731,10 +750,10 @@ test('the first Subtitles click adds the caption script to just the active tab',
 
 test('declining scripting or using a restricted page preserves inline captions',async t=>{
   for (const allow of [false,true]) {
-    const p=await setup(t,{allow,storage:new Map(),state:{mode:'playing',id:'123',position:3,duration:10}});
+    const p=await setup(t,{allow,storage:new Map(),state:{mode:'playing',id:'123',position:3,duration:10,caption:'A phrase'}});
     p.w.chrome.scripting.executeScript=async()=>{throw Error('Restricted page');};
     const toggle=p.doc.getElementById('subtitles');
-    await toggle.onclick();
+    await p.doc.getElementById('floatSubtitles').onclick();
     await tick();
     assert.equal(p.queries.length,allow?1:0);
     assert.equal(p.doc.getElementById('caption').hidden,false);

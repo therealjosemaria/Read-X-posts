@@ -108,7 +108,13 @@
     }
   });
   // Ignore a late UI response on close, but let an explicit Paste & Play finish.
-  window.addEventListener('pagehide',()=>{pasteVersion++;serial++;clearTimeout(poll);});
+  window.addEventListener('pagehide',()=>{
+    pasteVersion++;
+    serial++;
+    clearTimeout(poll);
+    popupPort?.disconnect();
+    popupPort=null;
+  });
   function cancelPaste() {
     if (!waitingForPaste) return;
     waitingForPaste=false;
@@ -195,38 +201,45 @@
     if (failed) field.setAttribute('aria-describedby',status.id);
     else field.removeAttribute('aria-describedby');
   }
-  let popupPort;
-  async function attachOverlay() {
-    const port=popupPort=chrome.runtime.connect({name:'readx-popup'});
+  let popupPort,subtitles=true;
+  try {subtitles=localStorage.getItem('readx.subtitles')!=='false';} catch {}
+  const floatButton=el('floatSubtitles'),subtitleNote=el('subtitleNote');
+  async function attachOverlay(port,request=false) {
     try {
-      if (!await hasAccess(captionAccess)) throw Error('No caption access');
+      const allowed=await (request ? requestAccess(captionAccess) : hasAccess(captionAccess));
       if (popupPort!==port) return;
+      floatButton.hidden=allowed;
+      if (!allowed) {
+        subtitleNote.hidden=!request;
+        return;
+      }
       const [{id:tabId}]=await chrome.tabs.query({active:true,currentWindow:true});
       if (popupPort!==port) return;
       await chrome.scripting.executeScript({target:{tabId},files:['overlay.js']});
+      if (popupPort===port) subtitleNote.hidden=true;
     } catch {
-      if (popupPort===port) el('subtitleNote').hidden=false;
+      if (popupPort===port) subtitleNote.hidden=false;
     }
   }
+  floatButton.onclick=()=>attachOverlay(popupPort,true);
   function showSubtitles(next) {
-    const enabled=!!next.subtitles;
+    const enabled=next.subtitles;
     const toggle=el('subtitles'),line=el('caption');
     toggle.disabled=false;
     toggle.setAttribute('aria-pressed',String(enabled));
-    line.hidden=!enabled || !next.caption;
+    el('captionRow').hidden=line.hidden=!enabled || !next.caption;
     if (line.textContent!==(next.caption || '')) line.textContent=next.caption || '';
-    if (extension && enabled && !popupPort) attachOverlay();
-    if (!enabled) {
-      el('subtitleNote').hidden=true;
+    if (!enabled || ['idle','error'].includes(next.mode)) {
+      subtitleNote.hidden=true;
+      floatButton.hidden=true;
       popupPort?.disconnect();
       popupPort=null;
     }
   }
-  el('subtitles').onclick=async()=>{
-    const enable=!state.subtitles;
-    // The toolbar click grants activeTab. Request scripting only for floating captions.
-    if (extension && enable) await requestAccess(captionAccess);
-    return send('subtitles',enable);
+  el('subtitles').onclick=()=>{
+    subtitles=!state.subtitles;
+    try {localStorage.setItem('readx.subtitles',String(subtitles));} catch {}
+    return send('subtitles',subtitles);
   };
   function showPosition(position,duration) {
     bar.style.setProperty('--played',bar.value/10+'%');
@@ -235,10 +248,10 @@
     bar.setAttribute('aria-valuetext',duration ? clock(position)+' of '+clock(duration) : 'Audio not ready');
   }
   function paint(next) {
-    if (next.subtitles!==undefined) showSubtitles(next);
+    if (next.subtitles===undefined) next.subtitles=subtitles;
+    showSubtitles(next);
     state=next;
     const {mode,error,duration,position,remaining}=state;
-    el('lookupNotice').hidden=mode!=='idle' && mode!=='error';
     button.disabled=waitingForPaste;
     const canPaste=['idle','error','ready','done','paused'].includes(mode);
     options.hidden=waitingForPaste || !canPaste;
@@ -306,8 +319,12 @@
         if (result.pasteId) return fillOnly(result.pasteId);
         if (result.id) field.value=link(result.id);
       }
-      if (result.subtitles===undefined) result.subtitles=false;
       paint(result);
+      // Connect only once a player exists. Default inline captions need no tab access.
+      if (extension && state.subtitles && state.id && state.mode!=='error' && !popupPort) {
+        popupPort=chrome.runtime.connect({name:'readx-popup'});
+        attachOverlay(popupPort);
+      }
       if (['loading','buffering','playing'].includes(state.mode)) {
         poll=setTimeout(()=>send('state'),state.mode==='playing'?200:500);
       }

@@ -8,7 +8,8 @@ const readxPlayer=(()=>{
   let total=0,completed=0,due=0,backend='',gpuFailed=false,watchdog;
   const msPerToken={wasm:0,webgpu:0};
 
-  let subtitles=false, cues=[], overlay, lastCaption;
+  let subtitles=true, cues=[], overlay, lastCaption;
+  try {subtitles=localStorage.getItem('readx.subtitles')!=='false';} catch {}
   const popups=new Set();
 
   // Anchor every passage to its actual sample offset. Within a long passage,
@@ -63,6 +64,7 @@ const readxPlayer=(()=>{
         port.onMessage.addListener(action=>{
           if (overlay===port && action==='dismiss') {
             subtitles=false;
+            try {localStorage.setItem('readx.subtitles','false');} catch {}
             closeOverlay();
             chrome.runtime.sendMessage({target:'readx',command:{type:'subtitles',value:false}}).catch(()=>{});
           }

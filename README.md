@@ -26,7 +26,7 @@ The other required permission, `offscreen`, lets audio continue with the popup c
 - **Paste & Play** starts a copied link. **Play** uses the link already in the field.
 - Pin **Read X posts** to see the estimated preparation time, then the listening time left at your chosen speed. The countdown pauses with the audio and updates when you seek using the progress bar.
 - Use **Space** to play or pause. **Shift + >** speeds up and **Shift + <** slows down, one step at a time from 1× through 1.25× and 1.5× to 2×.
-- Enable **Subtitles** and close the popup to float the current phrase on a supported page. Chrome can ask for optional scripting permission. Turn subtitles off or click the floating text to dismiss it and release scripting access. Restricted pages support popup captions only.
+- Subtitles start on in the popup. Use **Subtitles** to turn them off or back on. The extension remembers your choice. To float captions over a webpage, select the pop-out icon beside a caption, allow scripting if prompted and close the popup. Turn subtitles off or click the floating text to dismiss it and release scripting access. Restricted pages support popup captions only.
 - Use the switch to start automatically after preparation or wait for Play. Choose a theme under **?**.
 
 The text comes from an independent service. Some deleted, private or truncated posts and articles are unavailable. The extension reads one post at a time and skips replies and linked threads. Preparation time depends on post length and hardware. The extension checks supported graphics hardware and falls back to the processor when necessary.
