@@ -2,9 +2,30 @@
 // The popup can close as soon as Play is pressed. Keep the worker, audio and
 // current post in one offscreen document across popup and service worker lifetimes.
 const clipboardActions=new Set(['pastePlay','pasteOnly','enableAutoFill']);
+const captionAccess={permissions:['scripting']};
+// Capture the tab at the user's action, before a permission dialog or a long
+// preparation can change the active tab. Only the numeric ID goes to the player.
+async function captionTab() {
+  try {
+    const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
+    return tab?.id;
+  } catch {return undefined;}
+}
+async function allowCaptions() {
+  const tab=captionTab();
+  try {
+    if (await chrome.permissions.request(captionAccess)) return await tab;
+  } catch {} // Inline captions and audio still work without scripting.
+}
+async function insertOverlay(tabId) {
+  try {
+    await chrome.scripting.executeScript({target:{tabId},files:['overlay.js']});
+    return true;
+  } catch {return false;} // Restricted, closed or no longer authorized.
+}
 async function dispatch(command) {
   if (command.type==='subtitles' && command.value===false) {
-    try {await chrome.permissions.remove({permissions:['scripting']});} catch {}
+    try {await chrome.permissions.remove(captionAccess);} catch {}
   }
   const contexts=await chrome.runtime.getContexts({contextTypes:['OFFSCREEN_DOCUMENT']});
   if (!contexts.length) {
@@ -65,10 +86,13 @@ function updateBadge(state) {
   Promise.all(changes).catch(()=>{if (lastBadge===badge) lastBadge=undefined;});
 }
 
-function enqueue(command,reply) {
+function enqueue(command,reply,tab) {
   // Serialize timer reads with Play and Cancel so a late response cannot
   // restore a previous post's countdown.
-  pending=pending.then(()=>dispatch(command)).catch(()=>null).then(result=>{
+  pending=pending.then(async()=>{
+    if (tab) command.captionTabId=await tab;
+    return dispatch(command);
+  }).catch(()=>null).then(result=>{
     const state=result || {mode:'error',error:'Could not connect to the player. Reopen Read X posts and try again.'};
     if (state.mode) updateBadge(state);
     reply?.(state);
@@ -82,12 +106,17 @@ async function clipboardAction(command) {
   if (pasteJob) return {pasteError:'A clipboard request is already waiting.'};
   const job=pasteJob={cancelled:false};
   const access={permissions:['clipboardRead']};
-  let granted=false,keepAccess=command.autoFill===true;
+  const tab=command.type==='pastePlay' && command.float ? captionTab() : null;
+  // A failed paste must not leave a new grant behind or revoke one already
+  // in use by a previous post. Start both calls within the original gesture.
+  const alreadyAllowed=tab && chrome.permissions.contains(captionAccess).catch(()=>true);
+  let granted=false,keepAccess=command.autoFill===true,keepCaptions=false;
   try {
-    granted=await chrome.permissions.request(access);
+    granted=await chrome.permissions.request(tab ? {permissions:['clipboardRead','scripting']} : access);
     if (!granted) return {pasteError:'Clipboard access denied. Paste a link manually.'};
     if (job.cancelled) return {pasteError:'Paste cancelled.'};
-    const result=await new Promise(resolve=>enqueue(command,resolve));
+    const result=await new Promise(resolve=>enqueue(command,resolve,tab));
+    keepCaptions=!!(result.id && result.subtitles);
     if (command.type==='enableAutoFill') keepAccess=result.autoFill===true;
     return result;
   } catch {
@@ -95,6 +124,9 @@ async function clipboardAction(command) {
   } finally {
     if (granted && !keepAccess) {
       try {await chrome.permissions.remove(access);} catch {}
+    }
+    if (granted && tab && !keepCaptions && !(await alreadyAllowed)) {
+      try {await chrome.permissions.remove(captionAccess);} catch {}
     }
     pasteJob=null;
   }
@@ -117,6 +149,12 @@ async function restoreField(sender,id) {
 chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   if (message.target!=='readx' || sender.id!==chrome.runtime.id) return;
   const {type}=message.command;
+  if (type==='overlay') {
+    const {tabId}=message.command;
+    if (sender.url!==chrome.runtime.getURL('player.html') || !Number.isInteger(tabId) || tabId<0) return;
+    insertOverlay(tabId).then(reply);
+    return true;
+  }
   if (type==='language') {
     if (sender.url!==chrome.runtime.getURL('player.html') || typeof message.command.text!=='string') return;
     // Chrome's local detector can return guesses for very short or mixed text.
@@ -146,7 +184,9 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
     if (pasteJob) pasteJob.cancelled=true;
   }
   if (type==='cancelPaste') {reply({});return;}
-  enqueue(message.command,reply);
+  const captions=message.command.float && sender.url===chrome.runtime.getURL('reader.html') &&
+    (type==='play' || type==='resume' || (type==='subtitles' && message.command.value===true));
+  enqueue(message.command,reply,captions ? allowCaptions() : null);
   return true;
 });
 

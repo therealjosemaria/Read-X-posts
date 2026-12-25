@@ -17,3 +17,9 @@ Open an issue describing the behavior you want to change, or fork the repository
 3. Keep speech local and request a post only after a playback action. Explain any permission, network, storage or dependency changes and update the privacy policy where relevant.
 4. Check first use, manual paste, auto-fill, playback with the popup closed, speed limits, seeking, stop, captions and theme. Note the browser and operating system used and distinguish an audible listening test from a simulation.
 5. Submit source changes and tests. Exclude local settings, downloaded assets, installed dependencies and build output.
+
+## Maintainer release checklist
+
+For every release, run the tests and verify the packaged extension. Include the version and main feature in the commit title. In the commit body, describe what changes for users, how the feature works, any changes to permissions or data handling, and what was tested.
+
+Push the release commit to GitHub’s `main` branch and verify that the remote commit and manifest version match the release. Use that commit for the source archive and verification notes, then refresh the release checksums. Chrome Web Store submission is a separate step.

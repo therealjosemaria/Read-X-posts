@@ -39,7 +39,7 @@ async function setup(t,{clipboard=()=>link,popup=true,state={mode:'idle'},storag
       calls.push(command.type);
       commands.push(command);
       if (['pastePlay','pasteOnly','enableAutoFill','cancelPaste'].includes(command.type)) {
-        background??=pasteWorker(w.chrome.permissions,readClipboard,{localStorage:w.localStorage});
+        background??=pasteWorker(w.chrome.permissions,readClipboard,{localStorage:w.localStorage,tabs:w.chrome.tabs,scripting:w.chrome.scripting});
         const response=await background.send(command);
         if (response.mode) state=response;
         return response;
@@ -117,7 +117,7 @@ test('popup subtitles default on and remember an opt-out without triggering play
   const p=await setup(t,{storage});
   const toggle=p.doc.querySelector('#subtitles');
   assert.equal(toggle.getAttribute('aria-pressed'),'true');
-  assert.equal(p.doc.querySelector('#captionRow').hidden,true);
+  assert.equal(p.doc.querySelector('#caption').hidden,true);
   assert.deepEqual(p.requests,[]);
   assert.deepEqual(p.queries,[]);
   await toggle.onclick();
@@ -178,6 +178,9 @@ test('shortcut help opens on hover or focus, pins on click and dismisses without
   };
   check(false);
   help.parentElement.dispatchEvent(new p.w.MouseEvent('mouseenter'));
+  help.onpointermove({movementX:0,movementY:0});
+  check(false);
+  help.onpointermove({movementX:1,movementY:0});
   check(true);
   assert.deepEqual([...panel.querySelectorAll('dt')].map(x=>x.textContent),['Play or pause','Slower','Faster']);
   assert.deepEqual([...panel.querySelectorAll('kbd')].map(x=>x.textContent),['Space','Shift','<','Shift','>']);
@@ -190,8 +193,12 @@ test('shortcut help opens on hover or focus, pins on click and dismisses without
   help.click();
   help.parentElement.dispatchEvent(new p.w.MouseEvent('mouseleave'));
   check(true);
+  const autoplay=panel.querySelector('#autoplay');
+  autoplay.focus();
+  assert.equal(space(p,autoplay),true);
   p.w.dispatchEvent(new p.w.KeyboardEvent('keydown',{key:'Escape'}));
   check(false);
+  assert.equal(p.doc.activeElement,help);
   help.click();
   p.field.dispatchEvent(new p.w.Event('pointerdown',{bubbles:true}));
   check(false);
@@ -335,7 +342,8 @@ test('autoplay defaults on, persists locally, and sends the choice with a new po
   assert.equal(q.doc.querySelector('#autoplay').checked,false);
   q.doc.querySelector('#listen').click();
   assert.equal(q.commands.at(-1).autoplay,false);
-  assert.equal(q.doc.querySelector('#autoplayRow').hidden,false);
+  assert.ok(q.doc.querySelector('#shortcuts #autoplayRow #autoplay'));
+  assert.equal(q.doc.querySelector('#shortcuts').hidden,true);
 });
 test('changing automatic playback while buffering keeps the countdown and current post',async t=>{
   const p=await setup(t,{state:{mode:'buffering',id:'555',remaining:76,autoplay:true}});
@@ -352,7 +360,9 @@ test('a ready post survives reopening, skips the clipboard and plays on Space',a
   assert.equal(p.reads(),0);
   assert.equal(p.doc.querySelector('#listen').textContent,'Play');
   assert.equal(p.doc.querySelector('#progress').disabled,false);
-  assert.equal(p.doc.querySelector('#autoplayRow').hidden,true);
+  assert.equal(p.doc.querySelector('#shortcuts').hidden,true);
+  p.doc.getElementById('help').click();
+  assert.equal(p.doc.querySelector('#shortcuts #autoplayRow').hidden,false);
   assert.match(p.doc.querySelector('#status').textContent,/Audio ready/);
   space(p,p.field);
   assert.deepEqual(p.calls,['state','resume']);
@@ -400,7 +410,8 @@ test('Paste & Play survives popup destruction during permission approval, exactl
   };
   const button=p.doc.getElementById('listen');
   const done=button.onclick();
-  assert.deepEqual(p.requests,[['clipboardRead']]);
+  assert.deepEqual(p.requests,[['clipboardRead','scripting']]);
+  assert.deepEqual(p.queries,[{active:true,currentWindow:true}]);
   assert.equal(button.disabled,true);
   await button.onclick();
   space(p,p.field);
@@ -419,6 +430,9 @@ test('Paste & Play survives popup destruction during permission approval, exactl
   assert.equal(state.mode,'loading');
   assert.equal(state.autoplay,false);
   assert.equal(state.rate,1.5);
+  assert.equal(p.background.commands.find(c=>c.type==='pastePlay').captionTabId,42);
+  assert.equal(p.queries.length,1);
+  assert.deepEqual(p.injections,[]);
   assert.equal(p.background.badges.at(-1),'…');
 });
 
@@ -435,7 +449,7 @@ test('edits cancel a pending approval without reading or overwriting the new lin
   assert.equal(p.field.value,'https://x.com/other/status/6789');
   assert.equal(p.reads(),0);
   assert.deepEqual(p.background.lookups,[]);
-  assert.deepEqual(p.removed,[['clipboardRead']]);
+  assert.deepEqual(p.removed,[['clipboardRead'],['scripting']]);
   assert.equal(p.doc.getElementById('listen').disabled,false);
 });
 
@@ -560,13 +574,13 @@ test('a failed translation remains beside the editable link until it changes or 
     assert.equal(status.dataset.error,'true');
     assert.equal(p.doc.getElementById('listen').textContent,'Play');
     assert.equal(p.doc.getElementById('stop').hidden,true);
-    assert.equal(p.doc.getElementById('autoplayRow').hidden,true);
+    assert.equal(p.doc.getElementById('shortcuts').hidden,true);
     assert.equal(p.reads(),0);
     p.field.value=next;
     p.field.dispatchEvent(new p.w.Event('input',{bubbles:true}));
     assert.equal(status.textContent,'');
     assert.equal(p.field.hasAttribute('aria-describedby'),false);
-    assert.equal(p.doc.getElementById('autoplayRow').hidden,false);
+    assert.equal(p.doc.getElementById('shortcuts').hidden,true);
     await tick();
     assert.equal(status.textContent,'');
     assert.equal(p.field.value,next);
@@ -622,7 +636,7 @@ test('declining clipboard permission does not read anything or start a lookup',a
   openSettings(p);
   await p.doc.getElementById('autoFill').onclick();
   assert.equal(storage.get('readx.clipboardMode'),'manual');
-  assert.deepEqual(p.requests,[['clipboardRead'],['clipboardRead']]);
+  assert.deepEqual(p.requests,[['clipboardRead','scripting'],['clipboardRead']]);
   assert.equal(p.reads(),0);
   assert.deepEqual(p.calls,['state','pastePlay','enableAutoFill']);
   assert.deepEqual(p.background.documents,[]);
@@ -726,41 +740,68 @@ test('Stop drops the current post link without looking at the active tab',async 
   assert.deepEqual(p.queries,[]);
 });
 
-test('only the float control asks for scripting and adds captions to the active tab',async t=>{
+test('one subtitle control covers both views and asks for a target only on a playback gesture',async t=>{
   const p=await setup(t,{storage:new Map(),state:{mode:'playing',id:'123',position:3,duration:10,caption:'A phrase'}});
   assert.deepEqual(p.queries,[]);
   assert.deepEqual(p.requests,[]);
+  assert.equal(p.doc.getElementById('floatSubtitles'),null);
   const toggle=p.doc.getElementById('subtitles');
-  const float=p.doc.getElementById('floatSubtitles');
   assert.equal(toggle.getAttribute('aria-pressed'),'true');
   assert.equal(p.doc.getElementById('caption').textContent,'A phrase');
-  assert.equal(p.doc.getElementById('subtitleNote').hidden,true);
-  assert.equal(float.hidden,false);
-  await float.onclick();
-  await tick();
-  assert.equal(float.hidden,true);
-  assert.deepEqual(p.requests,[['scripting']]);
-  assert.deepEqual(p.queries,[{active:true,currentWindow:true}]);
-  assert.deepEqual(p.injections,[{target:{tabId:42},files:['overlay.js']}]);
-  assert.equal(p.doc.getElementById('subtitleNote').hidden,true);
   await toggle.onclick();
+  assert.equal(p.commands.at(-1).float,undefined);
   assert.equal(p.doc.getElementById('caption').hidden,true);
-  assert.equal(p.injections.length,1);
+  await toggle.onclick();
+  assert.equal(p.commands.at(-1).float,true);
+  assert.equal(p.doc.getElementById('caption').hidden,false);
+  assert.deepEqual(p.injections,[]);
 });
 
-test('declining scripting or using a restricted page preserves inline captions',async t=>{
-  for (const allow of [false,true]) {
-    const p=await setup(t,{allow,storage:new Map(),state:{mode:'playing',id:'123',position:3,duration:10,caption:'A phrase'}});
-    p.w.chrome.scripting.executeScript=async()=>{throw Error('Restricted page');};
-    const toggle=p.doc.getElementById('subtitles');
-    await p.doc.getElementById('floatSubtitles').onclick();
-    await tick();
-    assert.equal(p.queries.length,allow?1:0);
-    assert.equal(p.doc.getElementById('caption').hidden,false);
-    assert.equal(p.doc.getElementById('caption').textContent,'A phrase');
-    assert.equal(p.doc.getElementById('subtitleNote').hidden,false);
-    assert.doesNotMatch(p.doc.getElementById('subtitleNote').textContent,/reopen/i);
-    await toggle.onclick();
-    assert.equal(p.doc.getElementById('subtitleNote').hidden,true);
-  }
+test('Play captures a single tab for the player and only the player can request the overlay',async t=>{
+  const p=await setup(t,{storage:new Map()});
+  pasteEvent(p,link);
+  p.doc.getElementById('listen').click();
+  const cmd=p.commands.at(-1);
+  assert.equal(cmd.float,true);
+  const r=pasteWorker(p.w.chrome.permissions,()=>link,p.w.chrome);
+  assert.equal((await r.send(cmd)).mode,'loading');
+  assert.deepEqual(p.requests,[['scripting']]);
+  assert.deepEqual(p.queries,[{active:true,currentWindow:true}]);
+  assert.equal(r.commands.at(-1).captionTabId,42);
+  const insert={type:'overlay',tabId:42};
+  assert.equal(await r.send(insert),undefined);
+  assert.equal(await r.send({...insert,tabId:-1},'player.html'),undefined);
+  assert.deepEqual(p.injections,[]);
+  assert.equal(await r.send(insert,'player.html'),true);
+  assert.deepEqual(p.injections,[{target:{tabId:42},files:['overlay.js']}]);
+  assert.equal(p.queries.length,1);
+});
+
+test('no scripting grant or restricted page still allows audio and inline subtitles',async t=>{
+  const p=await setup(t,{storage:new Map(),allow:false});
+  p.w.chrome.scripting.executeScript=async()=>{throw Error('Restricted page');};
+  const r=pasteWorker(p.w.chrome.permissions,()=>link,p.w.chrome);
+  const state=await r.send({type:'play',value:'123456789',float:true});
+  assert.equal(state.mode,'loading');
+  assert.equal(state.subtitles,true);
+  assert.equal(r.commands.at(-1).captionTabId,undefined);
+  assert.equal(await r.send({type:'overlay',tabId:42},'player.html'),false);
+  assert.equal((await r.send({type:'state'})).mode,'loading');
+});
+
+test('a saved subtitle opt-out skips tab access and scripting on Paste & Play',async t=>{
+  const p=await setup(t,{storage:new Map([['readx.subtitles','false']])});
+  await p.doc.getElementById('listen').onclick();
+  assert.deepEqual(p.requests,[['clipboardRead']]);
+  assert.deepEqual(p.queries,[]);
+  assert.equal(p.background.commands.at(-1).captionTabId,undefined);
+  assert.equal(p.background.lookups.length,1);
+});
+
+test('a failed paste preserves scripting already in use for subtitles',async t=>{
+  const p=await setup(t,{clipboard:()=>'',storage:new Map()});
+  p.grants.add('scripting');
+  await p.doc.getElementById('listen').onclick();
+  assert.deepEqual(p.removed,[['clipboardRead']]);
+  assert.deepEqual([...p.grants],['scripting']);
 });

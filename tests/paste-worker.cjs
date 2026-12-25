@@ -5,9 +5,9 @@ const src=file=>fs.readFileSync(require.resolve('../src/extension/'+file),'utf8'
 
 // Run both extension contexts independently of the popup, with a synthetic
 // clipboard and a lookup that stays pending so no network or audio is needed.
-module.exports=function pasteWorker(permissions,clipboard,{localStorage,popupOpen=()=>true,openPopup=()=>{},documentId,createError=false}={}) {
+module.exports=function pasteWorker(permissions,clipboard,{localStorage,popupOpen=()=>true,openPopup=()=>{},documentId,createError=false,tabs,scripting}={}) {
   let workerListener,playerListener;
-  const lookups=[],documents=[],badges=[],timers=[];
+  const lookups=[],documents=[],badges=[],timers=[],commands=[];
   const runtime={id:'test',getURL:file=>'chrome-extension://test/'+file};
   function createPlayer(options) {
     if (createError) throw Error('Could not create offscreen document');
@@ -33,7 +33,7 @@ module.exports=function pasteWorker(permissions,clipboard,{localStorage,popupOpe
   vm.runInNewContext(src('worker.js'),{
     setTimeout(fn,ms){timers.push({fn,ms});},clearTimeout(){},
     chrome:{
-      permissions,
+      permissions,tabs,scripting,
       offscreen:{createDocument:createPlayer},
       action:{
         openPopup,
@@ -49,7 +49,10 @@ module.exports=function pasteWorker(permissions,clipboard,{localStorage,popupOpe
           }
           return playerListener?[{}]:[];
         },
-        sendMessage(message){return new Promise(reply=>playerListener(message,{id:runtime.id},reply));}
+        sendMessage(message){
+          commands.push(structuredClone(message.command));
+          return new Promise(reply=>playerListener(message,{id:runtime.id},reply));
+        }
       }
     }
   });
@@ -59,5 +62,5 @@ module.exports=function pasteWorker(permissions,clipboard,{localStorage,popupOpe
       if (!workerListener({target:'readx',command},sender,reply)) reply(undefined);
     });
   }
-  return {send,lookups,documents,badges,timers};
+  return {send,lookups,documents,badges,timers,commands};
 };

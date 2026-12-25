@@ -18,7 +18,7 @@
 <main>
   <header>
     <h1 id="brand" aria-label="Read X posts"><!-- Read X posts icon --></h1>
-    <button id="subtitles" type="button" title="Show or hide subtitles" aria-pressed="true" aria-controls="caption" disabled>
+    <button id="subtitles" type="button" title="Show subtitles here and float them on the page when closed" aria-pressed="true" aria-controls="caption" disabled>
       <svg width="18" height="16" viewBox="0 0 20 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
         <rect x="1" y="1" width="18" height="14" rx="3"/><path d="M4 7h4m2 0h6M4 10.5h7m2 0h3"/>
       </svg>Subtitles
@@ -37,21 +37,8 @@
       </div>
     </div>
   </div>
-  <div id="captionRow" hidden>
-    <div id="caption" dir="auto" hidden></div>
-    <button id="floatSubtitles" type="button" title="Float subtitles when the popup closes" aria-label="Float subtitles when the popup closes" hidden>
-      <svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-        <rect x="1.75" y="3.25" width="16.5" height="13.5" rx="2"/>
-        <rect x="9" y="9" width="7" height="5.5" rx="1" fill="currentColor" stroke="none"/>
-      </svg>
-    </button>
-  </div>
-  <div id="subtitleNote" hidden>Floating text is unavailable on this page.</div>
+  <div id="caption" dir="auto" hidden></div>
   <div id="status" role="status"></div>
-  <label id="autoplayRow" hidden>
-    <span id="autoplayText">Reading will begin automatically</span>
-    <input id="autoplay" type="checkbox" role="switch" aria-label="Start reading automatically when ready" checked>
-  </label>
   <div id="transport">
     <span id="position">0:00</span>
     <progress id="buffer" aria-label="Preparing audio" max="100" hidden></progress>
@@ -67,7 +54,7 @@
       <button value="2" aria-pressed="false">2.00×</button>
     </div>
     <div class="help">
-      <button id="help" type="button" aria-label="Control shortcuts and theme" aria-expanded="false" aria-controls="shortcuts" aria-describedby="shortcutList">
+      <button id="help" type="button" aria-label="Control shortcuts and settings" aria-expanded="false" aria-controls="shortcuts" aria-describedby="shortcutList">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
           <circle cx="12" cy="12" r="9.25"/>
           <path d="M9.2 9.1a2.85 2.85 0 1 1 4.45 2.4C12.4 12.3 12 12.7 12 14"/>
@@ -87,6 +74,10 @@
           <label><input type="radio" name="theme" value="light">Light</label>
           <label><input type="radio" name="theme" value="dark">Dark</label>
         </div>
+        <label id="autoplayRow">
+          <span id="autoplayText">Reading will begin automatically</span>
+          <input id="autoplay" type="checkbox" role="switch" aria-label="Start reading automatically when ready" checked>
+        </label>
         <button id="privacySettings" type="button" hidden>Clipboard &amp; privacy</button>
       </section>
     </div>

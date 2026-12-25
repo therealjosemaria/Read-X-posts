@@ -14,10 +14,6 @@
   const autoplay=el('autoplay');
   const privacy=el('privacy'),settings=el('privacySettings');
   const clipboardAccess={permissions:['clipboardRead']};
-  const captionAccess={permissions:['scripting']};
-  async function requestAccess(access) {
-    try {return await chrome.permissions.request(access);} catch {return false;}
-  }
   async function hasAccess(access) {
     try {return await chrome.permissions.contains(access);} catch {return false;}
   }
@@ -166,7 +162,11 @@
     help.setAttribute('aria-expanded',String(open));
     if (!open) pinned=false;
   }
-  area.onmouseenter=()=>showHelp(true);
+  // Stop can shrink the popup and move Help under a stationary pointer.
+  // Only open on an actual hover, keyboard focus or click.
+  help.onpointermove=event=>{
+    if (panel.hidden && (event.movementX || event.movementY)) showHelp(true);
+  };
   area.onmouseleave=()=>{if (!pinned && !area.querySelector(':focus-visible')) showHelp(false);};
   help.onfocus=()=>showHelp(true);
   area.addEventListener('focusout',event=>{
@@ -187,7 +187,7 @@
       field.focus();
     } else if (event.key==='Escape' && !panel.hidden) {
       event.preventDefault();
-      if (theme.contains(document.activeElement)) help.focus();
+      if (panel.contains(document.activeElement)) help.focus();
       showHelp(false);
     }
   });
@@ -203,35 +203,14 @@
   }
   let popupPort,subtitles=true;
   try {subtitles=localStorage.getItem('readx.subtitles')!=='false';} catch {}
-  const floatButton=el('floatSubtitles'),subtitleNote=el('subtitleNote');
-  async function attachOverlay(port,request=false) {
-    try {
-      const allowed=await (request ? requestAccess(captionAccess) : hasAccess(captionAccess));
-      if (popupPort!==port) return;
-      floatButton.hidden=allowed;
-      if (!allowed) {
-        subtitleNote.hidden=!request;
-        return;
-      }
-      const [{id:tabId}]=await chrome.tabs.query({active:true,currentWindow:true});
-      if (popupPort!==port) return;
-      await chrome.scripting.executeScript({target:{tabId},files:['overlay.js']});
-      if (popupPort===port) subtitleNote.hidden=true;
-    } catch {
-      if (popupPort===port) subtitleNote.hidden=false;
-    }
-  }
-  floatButton.onclick=()=>attachOverlay(popupPort,true);
   function showSubtitles(next) {
     const enabled=next.subtitles;
     const toggle=el('subtitles'),line=el('caption');
     toggle.disabled=false;
     toggle.setAttribute('aria-pressed',String(enabled));
-    el('captionRow').hidden=line.hidden=!enabled || !next.caption;
+    line.hidden=!enabled || !next.caption;
     if (line.textContent!==(next.caption || '')) line.textContent=next.caption || '';
-    if (!enabled || ['idle','error'].includes(next.mode)) {
-      subtitleNote.hidden=true;
-      floatButton.hidden=true;
+    if (['idle','error'].includes(next.mode)) {
       popupPort?.disconnect();
       popupPort=null;
     }
@@ -259,8 +238,6 @@
     button.textContent=canPaste && !field.value.trim() ? 'Paste & Play' : labels[mode];
     if (state.rate) selectRate(state.rate);
     const preparing=mode==='loading' || mode==='buffering';
-    // Avoid promising automatic playback for a post we couldn't read.
-    el('autoplayRow').hidden=!(preparing || mode==='idle' || (mode==='error' && !state.id));
     if (preparing && typeof state.autoplay==='boolean' && autoplay.checked!==state.autoplay) {
       autoplay.checked=state.autoplay;
       showAutoplay();
@@ -300,6 +277,8 @@
     const key=++serial;
     clearTimeout(poll);
     const command={type,value,...options};
+    if (extension && subtitles && (['play','pastePlay','resume'].includes(type) ||
+        (type==='subtitles' && value && state.id && state.mode!=='error'))) command.float=true;
     if (pasting) command.autoFill=clipboardMode==='auto';
     if (type==='play' || type==='pastePlay') command.autoplay=autoplay.checked;
     if (type==='play' || type==='pastePlay' || type==='speed' || type==='subtitles') command.speed=rate;
@@ -320,10 +299,9 @@
         if (result.id) field.value=link(result.id);
       }
       paint(result);
-      // Connect only once a player exists. Default inline captions need no tab access.
-      if (extension && state.subtitles && state.id && state.mode!=='error' && !popupPort) {
+      // A live popup port keeps captions inside the player until this view closes.
+      if (extension && state.id && state.mode!=='error' && !popupPort) {
         popupPort=chrome.runtime.connect({name:'readx-popup'});
-        attachOverlay(popupPort);
       }
       if (['loading','buffering','playing'].includes(state.mode)) {
         poll=setTimeout(()=>send('state'),state.mode==='playing'?200:500);

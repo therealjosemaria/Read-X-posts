@@ -8,7 +8,7 @@ const readxPlayer=(()=>{
   let total=0,completed=0,due=0,backend='',gpuFailed=false,watchdog;
   const msPerToken={wasm:0,webgpu:0};
 
-  let subtitles=true, cues=[], overlay, lastCaption;
+  let subtitles=true, cues=[], overlay, lastCaption, captionTab, overlayRequested=false;
   try {subtitles=localStorage.getItem('readx.subtitles')!=='false';} catch {}
   const popups=new Set();
 
@@ -40,8 +40,16 @@ const readxPlayer=(()=>{
     return cues[low-1]?.text || '';
   }
   function updateOverlay() {
-    if (!overlay) return;
     const text=popups.size ? '' : caption();
+    if (!overlay) {
+      // Only inject once the popup has closed and there is something to show.
+      // A restricted page or navigation must not cause retries on every tick.
+      if (text && Number.isInteger(captionTab) && !overlayRequested) {
+        overlayRequested=true;
+        chrome.runtime.sendMessage({target:'readx',command:{type:'overlay',tabId:captionTab}}).catch(()=>{});
+      }
+      return;
+    }
     if (text===lastCaption) return;
     lastCaption=text;
     try { overlay.postMessage(text); } catch { overlay=null; }
@@ -50,16 +58,18 @@ const readxPlayer=(()=>{
     overlay?.disconnect();
     overlay=null;
     lastCaption=undefined;
+    captionTab=undefined;
+    overlayRequested=false;
   }
   if (location.protocol==='chrome-extension:') {
     chrome.runtime.onConnect.addListener(port=>{
-      if (port.sender.id!==chrome.runtime.id || !subtitles) return port.disconnect();
+      if (port.sender.id!==chrome.runtime.id) return port.disconnect();
       if (port.name==='readx-popup') {
-        closeOverlay();
+        if (port.sender.url!==chrome.runtime.getURL('reader.html')) return port.disconnect();
         popups.add(port);
         port.onDisconnect.addListener(()=>{popups.delete(port);updateOverlay();});
       } else if (port.name==='readx-caption') {
-        closeOverlay();
+        if (!subtitles || !overlayRequested || port.sender.tab?.id!==captionTab || overlay) return port.disconnect();
         overlay=port;
         port.onMessage.addListener(action=>{
           if (overlay===port && action==='dismiss') {
@@ -110,7 +120,7 @@ const readxPlayer=(()=>{
     backend='';
     mode='idle';
     cues=[];
-    updateOverlay();
+    closeOverlay();
     id=error='';
   }
   function fail(message,failedId='') {
@@ -243,7 +253,7 @@ const readxPlayer=(()=>{
       if (request===lookup) request=null;
     }
   }
-  function dispatch({type,value,speed,autoplay:automatic}) {
+  function dispatch({type,value,speed,autoplay:automatic,captionTabId}) {
     if (type==='enableAutoFill') {
       // Only the preference is persisted, and only after affirmative consent.
       try {localStorage.setItem('readx.clipboardMode','auto');return {autoFill:true};}
@@ -269,6 +279,11 @@ const readxPlayer=(()=>{
     if (type==='play' && PostLink.id('https://x.com/i/status/'+value)===value) {
       autoplay=automatic!==false;
       start(value);
+    }
+    if (subtitles && id && mode!=='error' && Number.isInteger(captionTabId) &&
+        (captionTabId!==captionTab || !overlay)) {
+      closeOverlay();
+      captionTab=captionTabId;
     }
     if (type==='autoplay' && (mode==='loading' || mode==='buffering')) autoplay=value===true;
     const duration=media?.duration || trackDuration;

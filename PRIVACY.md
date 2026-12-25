@@ -1,6 +1,6 @@
 # Read X posts privacy policy
 
-This policy covers Read X posts 0.16.2, 0.16.3 and 0.16.4. The English translation feature starts in 0.16.4. Previous versions have separate policies for [0.16.1](https://github.com/therealjosemaria/Read-X-posts/blob/87958501c5d50cf2d4091ce298d658573d3f2536/PRIVACY.md), [0.16.0](https://github.com/therealjosemaria/Read-X-posts/blob/31e6a9936e536768d5e66e993e3b03d66db83855/PRIVACY.md) and [0.15.1](https://github.com/therealjosemaria/Read-X-posts/blob/14ae3a69e95a4ea4cc37f2e4b0138b55d410f4ea/PRIVACY.md).
+This policy covers Read X posts 0.16.2 through 0.16.5. The English translation feature starts in 0.16.4. Previous versions have separate policies for [0.16.1](https://github.com/therealjosemaria/Read-X-posts/blob/87958501c5d50cf2d4091ce298d658573d3f2536/PRIVACY.md), [0.16.0](https://github.com/therealjosemaria/Read-X-posts/blob/31e6a9936e536768d5e66e993e3b03d66db83855/PRIVACY.md) and [0.15.1](https://github.com/therealjosemaria/Read-X-posts/blob/14ae3a69e95a4ea4cc37f2e4b0138b55d410f4ea/PRIVACY.md).
 
 Read X posts retrieves one public X post you choose and reads it aloud. **When you start a new post, FxTwitter receives its post number and sees your IP address.** Your device generates and plays the speech. The developer does not operate a server that receives these requests.
 
@@ -31,7 +31,7 @@ The [public response](https://docs.fxembed.com/api/twitter/operations/2statusid/
 
 FxTwitter is independent. Its [API documentation](https://docs.fxembed.com/api/introduction/) describes per-IP rate limits. Its [privacy FAQ](https://docs.fxembed.com/guide/faq/) describes anonymous service statistics and error diagnostics that can include request URLs, headers or post numbers. Its own retention practices apply. Stopping playback cannot undo a request already sent.
 
-## English translations in 0.16.4
+## English translations from 0.16.4 onward
 
 The extension checks the post’s language and can use [Chrome’s local language detector](https://developer.chrome.com/docs/extensions/reference/api/i18n#method-detectLanguage) on a short sample of public text when the language is unclear. It uses an English translation included with the selected post when needed. Otherwise, for a post identified as non-English, it can request the same post number from FxTwitter again with a fixed English language option.
 
@@ -45,13 +45,17 @@ An offscreen document runs local speech generation and background playback. It h
 
 When you open the extension from the toolbar, Chrome grants [temporary access to the current tab](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab), even with subtitles off. Chrome ends that access when the tab closes or goes to another origin. It can continue across pages on the same origin.
 
-Only floating subtitles use this access. In 0.16.4, subtitles appear in the popup by default and can be switched off. Reading them in the popup requires no scripting permission. To float them over a webpage, select the pop-out button beside a caption. In 0.16.2 and 0.16.3, the Subtitles button also requests floating captions.
+Only floating subtitles use this access. **In 0.16.5, subtitles are on by default and automatically move between the popup and the page.** A saved choice to turn them off still applies. While the popup is open, the phrase appears inside it. If you close it during preparation, the first phrase appears on the page when reading starts. Reopening the popup hides the floating text. Anyone looking at your screen can see the phrase, including while playback is paused.
 
-When you request floating captions, Chrome may ask for optional scripting permission. With that permission and subtitles enabled, the extension queries the active tab and uses its numeric tab ID to insert its own caption script. Chrome can include other details such as the title, URL and icon in the result. The extension ignores these details and does not save or transmit them. The script adds a temporary subtitle over the page, updates the phrase as you listen and removes it when dismissed. It does not read the page’s text, change form entries or edit your X account. Anyone looking at your screen can see it. Turning subtitles off or clicking the floating text dismisses it and asks Chrome to remove scripting permission. If scripting is declined or restricted, captions remain available in the popup.
+With subtitles on, pressing Play, Paste & Play or Resume in 0.16.5 can request optional scripting permission. So can turning subtitles on for an active post. Paste & Play requests this together with clipboard access. If you decline the combined request, you can still paste a link manually. The extension queries the active tab at the time of the action, before any permission prompt completes. It keeps only the numeric tab ID in memory for the current post. Chrome can also return the tab’s title, URL and icon. The extension ignores those details. It does not send tab information off the device or follow you between tabs.
+
+In 0.16.4, the popup shows subtitles by default and a separate button requests floating captions. In 0.16.2 and 0.16.3, the Subtitles button also requests floating captions.
+
+With scripting access, the extension inserts its bundled caption script on the selected tab. In 0.16.5, it waits until the popup is closed and there is a phrase to show. The script displays only the current phrase. It does not read page text, change form entries or edit your X account. Turning subtitles off or clicking the floating text dismisses it and asks Chrome to remove scripting permission. If scripting is declined or restricted, captions remain available in the popup.
 
 ## Storage and limited use
 
-The extension saves your clipboard mode, theme and automatic playback preferences locally. Version 0.16.4 also remembers whether you want subtitles. Chrome manages permission grants separately. Removing the extension clears its local preferences. The extension does not log clicks, keystrokes, scrolling or browsing activity. It does not access private messages or ask for passwords, health records or payment details. The clipboard and public text can incidentally contain sensitive material. The extension does not extract or classify such details.
+The extension saves your clipboard mode, theme and automatic playback preferences locally. From version 0.16.4 onward, the extension also remembers whether you want subtitles. Chrome manages permission grants separately. Removing the extension clears its local preferences. The extension does not log clicks, keystrokes, scrolling or browsing activity. It does not access private messages or ask for passwords, health records or payment details. The clipboard and public text can incidentally contain sensitive material. The extension does not extract or classify such details.
 
 Read X posts uses and transfers user data only to retrieve and read the post you choose, including English translations when needed, playback controls and captions. Our use and transfer of user data, including information received through Google APIs, adheres to the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/limited-use), including its Limited Use requirements. The extension has no advertising or analytics, does not sell user data, and does not use or transfer it for creditworthiness or lending decisions.
 

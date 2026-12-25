@@ -22,9 +22,8 @@ main{padding:18px 18px 20px}
 #privacy button[aria-pressed=true]{background:var(--primary);color:var(--bg);border-color:transparent}
 #privacySettings{color:var(--accent);font-size:13px;width:100%;min-height:25px;margin-top:2px}
 body:has(#privacy:not([hidden])) main{display:none}
-/* Leave enough room above the help button in the compact playback view. */
-body:has(#privacy[hidden]) main:has(#privacySettings:not([hidden])){display:flex;flex-direction:column;min-height:264px}
-main:has(#privacySettings:not([hidden])) footer{margin-top:auto;padding-top:10px}
+/* The menu opens to the left of the help button so the popup never jumps on hover. */
+body:has(#privacy[hidden]) main:has(#privacySettings:not([hidden])){display:flex;flex-direction:column;justify-content:space-between;min-height:246px}
 header,.entry,#transport,footer{display:flex;align-items:center;gap:9px}
 #brand{margin:0}
 #brand svg{display:block;width:32px;height:32px}
@@ -38,8 +37,8 @@ footer{margin-top:10px;gap:13px}
 .help{position:relative;margin-right:-5px}
 #help{display:grid;place-items:center;width:34px;padding:0;color:var(--muted)}
 #help:hover,#help[aria-expanded=true]{background:#1d9bf01a;color:var(--accent)}
-#shortcuts{position:absolute;z-index:2;bottom:calc(100% + 5px);right:4px;width:253px;padding:10px 14px;border-radius:16px;border:1px solid var(--line);box-shadow:var(--shadow);background:var(--panel)}
-#shortcuts::before{content:"";position:absolute;inset:auto 0 -7px;height:7px}
+#shortcuts{position:absolute;z-index:2;bottom:-10px;right:calc(100% + 13px);width:310px;padding:9px 14px;border-radius:16px;border:1px solid var(--line);box-shadow:var(--shadow);background:var(--panel)}
+#shortcuts::before{content:"";position:absolute;inset:auto -15px 8px auto;width:15px;height:40px}
 #shortcutHeading{font-size:15px;font-weight:800;line-height:20px;letter-spacing:-.25px;margin:0 0 5px}
 #shortcutList{margin:0;display:grid;gap:3px;font-size:13px}
 #shortcutList div,#shortcutList dd{display:flex;align-items:center}
@@ -59,16 +58,10 @@ kbd{display:inline-block;text-align:center;min-width:23px;padding:0 6px;border-r
 #pasteActions button{display:block;width:100%;text-align:left;padding:8px 12px;border-radius:9px;font-size:14px;font-weight:600}
 #pasteActions button:focus-visible{outline-offset:-2px}
 #listen:disabled{opacity:.6}
-#captionRow{margin-top:12px;display:flex;align-items:center;border-left:3px solid var(--focus)}
-#caption{flex:1;padding:6px 10px;font-size:16px;line-height:1.45;overflow-wrap:anywhere;user-select:text}
-#floatSubtitles{display:grid;place-items:center;width:34px;color:var(--muted)}
-#floatSubtitles:hover{background:var(--soft);color:var(--accent)}
-#subtitleNote{margin-top:8px;font-size:12px;color:var(--muted)}
+#caption{margin-top:12px;border-left:3px solid var(--focus);padding:6px 10px;font-size:16px;line-height:1.45;overflow-wrap:anywhere;user-select:text}
 #transport,#status{margin-top:13px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
 #status[data-error=true]{margin-top:8px;color:var(--error)}
-#autoplayRow{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px;margin-top:10px;font-size:13px;cursor:pointer}
-#status:not(:empty)+#autoplayRow{margin-top:3px}
-#autoplayRow:not([hidden])+#transport{margin-top:5px}
+#autoplayRow{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px;margin-top:4px;font-size:13px;cursor:pointer}
 #autoplay{position:relative;flex:none;appearance:none;width:42px;height:22px;border-radius:999px;background:var(--muted);margin:0;padding:3px;cursor:pointer}
 #autoplay::before{content:"";display:block;width:16px;height:16px;border-radius:50%;background:var(--bg)}
 /* Draw the power symbols in the open half of the track. */
@@ -93,7 +86,7 @@ kbd{display:inline-block;text-align:center;min-width:23px;padding:0 6px;border-r
 #speedChoices button{padding:0;font-size:13px;font-variant-numeric:tabular-nums}
 #speedChoices button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 
-#theme{display:flex;align-items:center;gap:2px;border-top:1px solid var(--line);margin-top:7px;padding-top:7px;font-size:13px}
+#theme{display:flex;align-items:center;gap:2px;border-top:1px solid var(--line);margin-top:5px;padding-top:5px;font-size:13px}
 #theme span{margin-right:auto;font-weight:700}
 #theme label{position:relative;padding:5px 10px;border-radius:999px;color:var(--muted);font-weight:600;cursor:pointer}
 #theme label:hover{background:var(--soft)}

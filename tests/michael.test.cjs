@@ -6,7 +6,7 @@ const vm=require('node:vm');
 const code=fs.readFileSync(require.resolve('../src/extension/michael.js'),'utf8');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
-function setup(pasteCopiedId,postLoader,localStorage) {
+function setup(pasteCopiedId,postLoader,localStorage,runtime) {
   let now=0,timeout;
   const workers=[],plays=[],requests=[],media=[],blobs=[],revoked=[];
   class Worker {
@@ -34,7 +34,7 @@ function setup(pasteCopiedId,postLoader,localStorage) {
   const dispatch=vm.runInNewContext(code+'\nreadxPlayer;',{
     Worker,Audio,Blob,URL:{createObjectURL(blob){blobs.push(blob);return 'blob:audio';},
       revokeObjectURL(url){revoked.push(url);}},
-    performance:{now:()=>now},location:{protocol:'http:'},AbortController,
+    performance:{now:()=>now},location:{protocol:runtime?'chrome-extension:':'http:'},chrome:{runtime},AbortController,
     setTimeout:fn=>timeout=fn,clearTimeout:()=>{timeout=null;},
     pasteCopiedId,PostLink,localStorage,StillRead:require('../src/reader-core.js')
   });
@@ -50,6 +50,135 @@ function setup(pasteCopiedId,postLoader,localStorage) {
       return job;
     }};
 }
+
+// Exercise the offscreen player with independently closing popup and page ports.
+function captionPlayer() {
+  let onConnect;
+  const messages=[];
+  const runtime={
+    id:'test',getURL:file=>'chrome-extension://test/'+file,
+    onConnect:{addListener(fn){onConnect=fn;}},onMessage:{addListener(){}},
+    async sendMessage(message){messages.push(structuredClone(message));return true;}
+  };
+  const player=setup(()=>'123456789',undefined,undefined,runtime);
+  function connect(name,tabId) {
+    const sender={id:runtime.id};
+    if (tabId===undefined) sender.url=runtime.getURL('reader.html');
+    else sender.tab={id:tabId};
+    const port={
+      name,sender,lines:[],closed:false,
+      onMessage:{addListener(fn){port.receive=fn;}},
+      onDisconnect:{addListener(fn){port.leave=fn;}},
+      postMessage(line){port.lines.push(line);},
+      disconnect(){port.closed=true;}
+    };
+    onConnect(port);
+    return port;
+  }
+  return {...player,messages,
+    overlays:()=>messages.filter(m=>m.command.type==='overlay'),
+    popup:()=>connect('readx-popup'),page:(tabId=42)=>connect('readx-caption',tabId),
+    async prepare() {
+      await tick();
+      const job=player.workers.at(-1);
+      job.send({total:2,backend:'wasm'});
+      for (const index of [0,1]) job.send({completed:index+1,passageEnd:index,pcm:new Int16Array(24000)});
+    }
+  };
+}
+
+test('closing and reopening the popup moves the current phrase between the popup and one page',async()=>{
+  const r=captionPlayer();
+  r.dispatch({type:'play',value:'123456789',captionTabId:42});
+  const first=r.popup();
+  await r.prepare();
+  assert.equal(r.state().caption,'First line.');
+  assert.deepEqual(r.overlays(),[]);
+  first.leave();
+  r.media[0].ontimeupdate();
+  r.state();
+  assert.deepEqual(r.overlays(),[{target:'readx',command:{type:'overlay',tabId:42}}]);
+  const other=r.page(7);
+  assert.equal(other.closed,true);
+  assert.deepEqual(other.lines,[]);
+  const page=r.page();
+  assert.deepEqual(page.lines,['First line.']);
+  r.media[0].currentTime=1;
+  r.media[0].ontimeupdate();
+  assert.equal(page.lines.at(-1),'Second line.');
+  const reopened=r.popup();
+  assert.equal(page.lines.at(-1),'');
+  assert.equal(r.dispatch({type:'pause'}).caption,'Second line.');
+  assert.equal(r.dispatch({type:'seek',value:0}).caption,'First line.');
+  assert.equal(page.lines.at(-1),'');
+  reopened.leave();
+  assert.equal(page.lines.at(-1),'First line.');
+  assert.equal(r.overlays().length,1);
+  r.dispatch({type:'stop'});
+  assert.equal(page.closed,true);
+  assert.equal(r.page().closed,true);
+});
+
+test('a popup closed before audio is ready floats the first phrase only once playback starts',async()=>{
+  for (const autoplay of [true,false]) {
+    const r=captionPlayer();
+    r.dispatch({type:'pastePlay',captionTabId:42,autoplay});
+    r.popup().leave();
+    assert.deepEqual(r.overlays(),[]);
+    await r.prepare();
+    if (!autoplay) {
+      assert.equal(r.state().mode,'ready');
+      assert.deepEqual(r.overlays(),[]);
+      r.dispatch({type:'resume',captionTabId:42});
+    }
+    assert.equal(r.state().mode,'playing');
+    assert.deepEqual(r.overlays(),[{target:'readx',command:{type:'overlay',tabId:42}}]);
+    assert.deepEqual(r.page().lines,['First line.']);
+  }
+});
+
+test('disabled subtitles and missing tab access keep the page clear during playback',async()=>{
+  const r=captionPlayer();
+  r.dispatch({type:'play',value:'123456789'});
+  await r.prepare();
+  assert.equal(r.state().caption,'First line.');
+  assert.deepEqual(r.overlays(),[]);
+  r.dispatch({type:'subtitles',value:false});
+  r.dispatch({type:'play',value:'987654321',captionTabId:42});
+  await r.prepare();
+  assert.equal(r.state().caption,'');
+  assert.deepEqual(r.overlays(),[]);
+  const popup=r.popup();
+  assert.equal(r.dispatch({type:'subtitles',value:true,captionTabId:42}).caption,'First line.');
+  assert.deepEqual(r.overlays(),[]);
+  popup.leave();
+  assert.equal(r.overlays().length,1);
+  const page=r.page();
+  assert.deepEqual(page.lines,['First line.']);
+  r.dispatch({type:'subtitles',value:false});
+  assert.equal(page.closed,true);
+  assert.equal(r.page().closed,true);
+  assert.equal(r.state().mode,'playing');
+});
+
+test('a late page connection stays hidden under the popup and a dismissed phrase stays off',async()=>{
+  const r=captionPlayer();
+  r.dispatch({type:'play',value:'123456789',captionTabId:42});
+  await r.prepare();
+  assert.equal(r.overlays().length,1);
+  const popup=r.popup(),page=r.page();
+  assert.ok(page.lines.every(line=>line===''));
+  popup.leave();
+  assert.equal(page.lines.at(-1),'First line.');
+  page.receive('dismiss');
+  assert.equal(page.closed,true);
+  assert.deepEqual(r.messages.at(-1),{target:'readx',command:{type:'subtitles',value:false}});
+  r.media[0].currentTime=1;
+  r.media[0].ontimeupdate();
+  assert.equal(r.state().subtitles,false);
+  assert.equal(r.state().mode,'playing');
+  assert.equal(r.overlays().length,1);
+});
 
 test('a new offscreen player honors the saved subtitle choice before Paste & Play',async()=>{
   for (const saved of [null,'false','true']) {

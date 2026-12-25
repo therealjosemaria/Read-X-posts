@@ -7,7 +7,7 @@ Listen to a public X post in Chrome. Paste the link, press **Play**, then close 
   <img src="docs/playback.png" width="49%" alt="Dark theme with playback in progress at 1.5 times normal speed">
 </p>
 
-**Version 0.16.4** · [Build the extension](#build-from-source) to try it in Chrome. The build includes the model, voice and US English pronunciation data. [Third-party notices](THIRD_PARTY_NOTICES.md) cover the packaged components.
+**Version 0.16.5** · [Build the extension](#build-from-source) to try it in Chrome. The build includes the model, voice and US English pronunciation data. [Third-party notices](THIRD_PARTY_NOTICES.md) cover the packaged components.
 
 Paste into the link field with **⌘V** on Mac or **Ctrl+V** on Windows or Linux, then press **Play**. This works without clipboard permission. **Paste & Play** asks Chrome for optional clipboard access when needed. Choose **Allow** once for that request. Even if Chrome closes the popup, the player checks the clipboard for a supported link and starts preparing the post. By default, playback starts when ready. If the same post is already prepared, the player reuses its audio. For automatic detection on opening the idle popup, choose **? → Clipboard & privacy → Auto-fill**. Auto-fill is off by default.
 
@@ -17,7 +17,7 @@ When you start a new post, FxTwitter receives the post number and sees your IP a
 
 FxTwitter can use X’s translation or another translation service, so wording may differ from **Show translation** on X. Very short or mixed-language posts can be hard to identify. A translated caption cannot stand in for an entire attached article. The reader can still read English articles.
 
-**Why does Chrome say “read and change your data”?** When you open the extension, Chrome grants temporary access to the current tab through `activeTab`. Read X posts uses that access only to add, update and remove floating subtitles when you enable them. It doesn’t read the page’s text, change your form entries or edit your X account. The post comes from the link you provide.
+**Why does Chrome say “read and change your data”?** When you open the extension, Chrome grants temporary access to the current tab through `activeTab`. Read X posts uses that access only to add, update and remove floating subtitles while subtitles are on. It doesn’t read the page’s text, change your form entries or edit your X account. The post comes from the link you provide.
 
 The other required permission, `offscreen`, lets audio continue with the popup closed. The extension uses ordinary cross-origin requests allowed by FxTwitter, without persistent host permissions. If the service changes its browser access policy, lookup may stop working. The extension has no history, identity or geolocation permission.
 
@@ -26,8 +26,9 @@ The other required permission, `offscreen`, lets audio continue with the popup c
 - **Paste & Play** starts a copied link. **Play** uses the link already in the field.
 - Pin **Read X posts** to see the estimated preparation time, then the listening time left at your chosen speed. The countdown pauses with the audio and updates when you seek using the progress bar.
 - Use **Space** to play or pause. **Shift + >** speeds up and **Shift + <** slows down, one step at a time from 1× through 1.25× and 1.5× to 2×.
-- Subtitles start on in the popup. Use **Subtitles** to turn them off or back on. The extension remembers your choice. To float captions over a webpage, select the pop-out icon beside a caption, allow scripting if prompted and close the popup. Turn subtitles off or click the floating text to dismiss it and release scripting access. Restricted pages support popup captions only.
-- Use the switch to start automatically after preparation or wait for Play. Choose a theme under **?**.
+- Subtitles start on. While the popup is open, the current phrase appears below the link. Close the popup and the phrase floats in the upper right of the same tab, even if you closed it while audio was preparing. Reopen the popup to bring the text back inside. Click the floating text or use **Subtitles** to turn both views off. The extension remembers your choice.
+- Chrome may ask for optional scripting access when you start playback with subtitles on. If you decline or Chrome restricts the page, subtitles still work inside the popup. Turning them off asks Chrome to release scripting access.
+- Open **?** for shortcuts, theme and **Reading will begin automatically**. This switch starts on. Turn it off before or during preparation to wait for Play.
 
 The text comes from an independent service. Some deleted, private or truncated posts and articles are unavailable. The extension reads one post at a time and skips replies and linked threads. Preparation time depends on post length and hardware. The extension checks supported graphics hardware and falls back to the processor when necessary.
 

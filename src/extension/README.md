@@ -1,4 +1,4 @@
-# Read X posts 0.16.4
+# Read X posts 0.16.5
 
 Open chrome://extensions, enable Developer mode and choose Load unpacked. Select this folder containing manifest.json. To update an existing copy, replace its files and click Reload on the **Read X posts** card.
 
@@ -10,17 +10,17 @@ When you start a new post, FxTwitter receives the post number and sees your IP a
 
 FxTwitter can use X’s translation or another translation service, so wording may differ from **Show translation** on X. Very short or mixed-language posts can be hard to identify. A translated caption cannot stand in for an entire attached article. The reader can still read English articles.
 
-**Why does Chrome say “read and change your data”?** When you open the extension, Chrome grants temporary access to the current tab through `activeTab`. Read X posts uses that access only to add, update and remove floating subtitles when you enable them. It doesn’t read the page’s text, change your form entries or edit your X account. The post comes from the link you provide.
+**Why does Chrome say “read and change your data”?** When you open the extension, Chrome grants temporary access to the current tab through `activeTab`. Read X posts uses that access only to add, update and remove floating subtitles while subtitles are on. It doesn’t read the page’s text, change your form entries or edit your X account. The post comes from the link you provide.
 
 The other required permission, `offscreen`, lets audio continue with the popup closed. The extension uses ordinary cross-origin requests allowed by FxTwitter, without persistent host permissions. If the service changes its browser access policy, lookup may stop working. The extension has no history, identity or geolocation permission.
 
 With an empty field, **Paste & Play** reads the current clipboard and starts a valid post. With a link already in the field, **Play** uses that link. Open the arrow beside the button to choose **Paste** (fill only) or **Paste & Play** (replace and start). Invalid clipboard text leaves the field unchanged.
 
-The bar shows preparation progress, then audio position. Click or drag it to seek. Open the question mark in the lower-right corner for keyboard shortcuts and the theme setting. Auto follows the system appearance. Light and Dark override it. The theme and automatic playback preference are saved locally.
+The bar shows preparation progress, then audio position. Click or drag it to seek. Open the question mark in the lower-right corner for keyboard shortcuts, theme and automatic playback. Auto follows the system appearance. Light and Dark override it. The theme and automatic playback preference are saved locally.
 
 Pin **Read X posts** to see the countdown even with the popup closed. Amber shows estimated preparation time. Blue shows listening time left at your current speed. It pauses with the audio, updates when you seek or change speed, and clears when you stop or finish. Hover over the icon for the full time when the badge shows rounded minutes.
 
-The switch below the link controls automatic playback. It starts on (**I**). Switch it off (**O**) before pressing Play or during preparation to wait for **Audio ready**. Press **Play** or **Space** to listen without preparing the post again. The extension remembers this setting on your device.
+Open **?** to find the **Reading will begin automatically** switch. It starts on (**I**). Switch it off (**O**) before pressing Play or during preparation to wait for **Audio ready**. Press **Play** or **Space** to listen without preparing the post again. The extension remembers this setting on your device.
 
 ## Local voice
 
@@ -34,4 +34,8 @@ Misaki.js prepares US English pronunciations and ONNX Runtime Web generates spee
 
 ## Privacy
 
-The extension requests clipboard access only for its paste buttons, the corresponding keyboard action or Auto-fill. In manual mode it releases that access after reading. Subtitles appear in the popup by default. The **Subtitles** button turns them off or back on and saves your choice locally. For floating captions, select the pop-out icon beside a caption, allow scripting if prompted and close the popup. Turn subtitles off or click the floating text to dismiss it and release scripting access. If you decline or use a restricted page, you can still follow captions in the popup.
+The extension requests clipboard access only for its paste buttons, the corresponding keyboard action or Auto-fill. In manual mode it releases that access after reading.
+
+Subtitles start on. While the popup is open, the current phrase appears below the link. Close the popup and the phrase floats in the upper right of the same tab, even if you closed it while audio was preparing. Reopen the popup to bring the text back inside. Click the floating text or use **Subtitles** to turn both views off. The extension remembers your choice.
+
+Chrome may ask for optional scripting access when you play or resume a post with subtitles on or turn them on for a current post. With **Paste & Play**, Chrome can combine this with the clipboard request. If Chrome blocks the overlay, captions still work in the popup. Turning subtitles off asks Chrome to release scripting access.
