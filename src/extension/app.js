@@ -140,7 +140,7 @@
     else message(error || '',mode==='error');
   }
   function closePort() {
-    popupPort?.disconnect();
+    try {popupPort?.disconnect();} catch {} // Chrome may have unloaded the extension.
     popupPort=null;
   }
   window.addEventListener('pagehide',()=>{

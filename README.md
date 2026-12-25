@@ -1,13 +1,15 @@
 # Read X posts
 
-Click the speaker beside Share on a public post in **X Home**. The free Chrome extension prepares the post on your device and reads it aloud with the bundled Kokoro Michael voice. Click the extension icon to open the player.
+Click the speaker on a public post in your **X Home** feed to hear it read aloud in English. Read X posts adds a speaker button to each supported post. You can keep scrolling while you listen.
+
+This free extension includes the open Kokoro speech model and Michael, its American English voice. Your computer generates the audio locally using its CPU and, when supported, its GPU. [Read the Chrome Web Store description](docs/store-listing.txt).
 
 <p>
   <img src="docs/popup.png" width="49%" alt="Player at 1.2 times normal speed with the current subtitle">
   <img src="docs/playback.png" width="49%" alt="Keyboard shortcuts, theme and automatic playback settings">
 </p>
 
-**Version 0.19.2** · [Build from source](#build-from-source) · [Privacy policy](PRIVACY.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+**Version 0.19.3** · [Build from source](#build-from-source) · [Privacy policy](PRIVACY.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## Listen on X Home
 
@@ -17,9 +19,9 @@ Click the speaker beside Share on a public post in **X Home**. The free Chrome e
 
 The player lets you drag the progress bar, change speed, pause, resume, replay, cancel preparation or stop. **?** opens shortcuts, theme and **Play when ready**. Turn off automatic playback to wait for Play after preparation.
 
-Pin the extension to follow playback. The [toolbar cube](docs/cube.gif) turns to a thick blue loading ring. Once an estimate is available, the preparation time fills the amber face. If automatic playback is off, a play symbol appears when the audio is ready.
+Pin the extension to follow playback. The [toolbar cube](docs/cube.gif) turns to a white loading ring on black. The preparation estimate appears in black on white. If automatic playback is off, a play symbol appears when the audio is ready.
 
-During playback, the whole face shows the time left in white. Changing speed turns the cube to show the new speed in blue for 0.4 seconds, then it turns back to the updated time. Clicking or dragging the progress bar turns the cube to the new time. The arrow keys change the time in place. Each turn picks a random direction different from the last. Pausing freezes it. Hover for the full time and current speed. Stopping or finishing restores the original logo.
+During playback, the whole face shows the time left in white. Changing speed turns the cube to show the new speed in black on white for 0.4 seconds, then it turns back to the updated time. Clicking or dragging the progress bar turns the cube to the new time. The arrow keys change the time in place. Each turn picks a random direction different from the last. Pausing freezes it. Hover for the full time and current speed. Stopping or finishing restores the original logo.
 
 <img src="docs/toolbar.png" width="648" alt="Enlarged toolbar icons and their appearance on light and dark toolbars, from idle and loading through preparation and playback">
 
@@ -36,7 +38,9 @@ Use the shortcuts in the player or the X tab that started the post. Editing fiel
 
 **No speaker?** After installing or updating, refresh your X tab with **⌘R** on Mac or **Ctrl+R** on Windows or Linux. Check access to x.com in the extension’s Chrome settings. The reader skips quoted cards, recognized protected accounts and rows without an unambiguous post link. It reads one post or attached article at a time. It does not transcribe video or follow an entire thread.
 
-**Red retry icon?** Open the toolbar player for the error. Some posts are unavailable, incomplete or lack an English translation. Click the speaker to retry or select another post. Translations through FxTwitter can differ from X’s own wording.
+**Red retry icon on X or a ! on the toolbar?** Open the toolbar player for the error. Some posts are unavailable, incomplete or lack an English translation. Click the speaker to retry or select another post. Translations through FxTwitter can differ from X’s own wording.
+
+The popup uses Inter, a typeface bundled with the extension under the SIL Open Font License 1.1. No font download or installation is needed.
 
 ## Privacy and permissions
 

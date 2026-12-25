@@ -14,14 +14,18 @@ function readxOverlay() {
   line.onclick=event=>{
     if (!event.isTrusted) return;
     host.remove();
-    port.postMessage('dismiss');
+    // Chrome may have already closed the channel during an update.
+    try {port.postMessage('dismiss');} catch {leave();}
   };
   port.onMessage.addListener(text=>{
     line.textContent=text;
     if (!text) host.remove();
     else if (!host.isConnected) document.documentElement.append(host);
   });
-  const leave=()=>{host.remove();port.disconnect();};
+  const leave=()=>{
+    host.remove();
+    try {port.disconnect();} catch {} // The old extension context is gone.
+  };
   window.addEventListener('pagehide',leave,{once:true});
   port.onDisconnect.addListener(()=>{
     window.removeEventListener('pagehide',leave);

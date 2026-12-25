@@ -244,6 +244,51 @@ test('warmup needs a sustained trusted hover, shares a cooldown and sends no ID 
   assert.deepEqual(r.sent.at(-1),warm);
 });
 
+test('a reload during hover retires the old speakers, timers, styles and observers',async t=>{
+  const r=setup(t,post()+post(second));
+  const [a,b]=r.buttons();
+  r.fire(a,'mouseenter');
+  r.advance(399);
+  delete r.w.chrome.runtime.id;
+  r.advance(1);
+  assert.equal(r.buttons().length,0);
+  assert.equal(r.doc.adoptedStyleSheets.length,0);
+  await r.fire(b);
+  r.doc.body.insertAdjacentHTML('beforeend',post());
+  r.route('/explore');
+  r.route('/home');
+  await tick();
+  assert.equal(r.buttons().length,0);
+  assert.deepEqual(r.sent,[]);
+});
+
+test('invalidation while sending a warmup or selection can throw before returning a promise',async t=>{
+  for (const type of ['mouseenter','click']) {
+    const r=setup(t);
+    r.w.chrome.runtime.sendMessage=()=>{throw Error('Extension context invalidated.');};
+    await r.fire(r.buttons()[0],type);
+    r.advance(400);
+    await tick();
+    assert.equal(r.buttons().length,0);
+    assert.equal(r.doc.adoptedStyleSheets.length,0);
+  }
+});
+
+test('ordinary messaging failures still allow retry without retiring the timeline',async t=>{
+  const r=setup(t);
+  const [speaker]=r.buttons();
+  r.reply(()=>{throw Error('Player unavailable');});
+  r.fire(speaker,'mouseenter');
+  r.advance(400);
+  await tick();
+  assert.equal(speaker.dataset.readxListen,'idle');
+  await r.fire(speaker);
+  assert.equal(speaker.dataset.readxListen,'error');
+  r.reply(()=>({mode:'loading'}));
+  await r.fire(speaker);
+  assert.equal(speaker.dataset.readxListen,'loading');
+});
+
 test('the root timeline and Home survive navigation with alternate post and permalink markup',async t=>{
   const markup='<div role="link"><div data-testid="tweet" role="article">'+
     when('/events/today')+'<div data-testid="User-Name"><a href="'+link(id)+'?s=20"><span>2h</span></a></div>'+

@@ -1,4 +1,4 @@
-# Read X posts 0.19.2
+# Read X posts 0.19.3
 
 For an unpacked installation, open chrome://extensions, enable Developer mode and choose **Load unpacked**. Select this folder containing manifest.json. To update an existing copy, replace its files and click **Reload** on the Read X posts card.
 
@@ -10,9 +10,9 @@ For an unpacked installation, open chrome://extensions, enable Developer mode an
 
 The player lets you drag the progress bar, change speed, pause, resume, replay, cancel preparation or stop. **?** opens shortcuts, theme and **Play when ready**. Turn off automatic playback to wait for Play after preparation.
 
-Pin the extension to follow playback. The toolbar cube turns to a thick blue loading ring. Once an estimate is available, the preparation time fills the amber face. If automatic playback is off, a play symbol appears when the audio is ready.
+Pin the extension to follow playback. The toolbar cube turns to a white loading ring on black. The preparation estimate appears in black on white. If automatic playback is off, a play symbol appears when the audio is ready.
 
-During playback, the whole face shows the time left in white. Changing speed turns the cube to show the new speed in blue for 0.4 seconds, then it turns back to the updated time. Clicking or dragging the progress bar turns the cube to the new time. The arrow keys change the time in place. Each turn picks a random direction different from the last. Pausing freezes it. Hover for the full time and current speed. Stopping or finishing restores the original logo.
+During playback, the whole face shows the time left in white. Changing speed turns the cube to show the new speed in black on white for 0.4 seconds, then it turns back to the updated time. Clicking or dragging the progress bar turns the cube to the new time. The arrow keys change the time in place. Each turn picks a random direction different from the last. Pausing freezes it. Hover for the full time and current speed. Stopping or finishing restores the original logo.
 
 | Shortcut | Action |
 | --- | --- |
@@ -27,7 +27,9 @@ Use the shortcuts in the player or the X tab that started the post. Editing fiel
 
 **No speaker?** After installing or updating, refresh your X tab with **⌘R** on Mac or **Ctrl+R** on Windows or Linux. Check access to x.com in the extension’s Chrome settings. The reader skips quoted cards, recognized protected accounts and rows without an unambiguous post link. It reads one post or attached article at a time. It does not transcribe video or follow an entire thread.
 
-**Red retry icon?** Open the toolbar player for the error. Some posts are unavailable, incomplete or lack an English translation. Click the speaker to retry or select another post. Translations through FxTwitter can differ from X’s own wording.
+**Red retry icon on X or a ! on the toolbar?** Open the toolbar player for the error. Some posts are unavailable, incomplete or lack an English translation. Click the speaker to retry or select another post. Translations through FxTwitter can differ from X’s own wording.
+
+The popup uses Inter, a typeface bundled with the extension under the SIL Open Font License 1.1. No font download or installation is needed.
 
 ## Privacy and permissions
 

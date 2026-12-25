@@ -1,0 +1,23 @@
+Click the speaker button beside Share on a public X post to hear it read aloud in English. Keep scrolling while you listen.
+
+Read X posts adds the button to each supported post in your X Home feed. On narrow screens, look beside the author’s name.
+
+A natural voice, built in
+The extension includes Kokoro, an open speech model, and Michael, its American English voice. There’s nothing else to install. Your computer generates the speech locally using its CPU and, when supported, its GPU. Playback starts automatically when the audio is ready.
+
+You control playback
+• Click the same speaker to pause or resume. Click another post’s speaker to switch.
+• Open the toolbar player to change speed from 1× to 2×, jump to any point or turn on subtitles. Close the player and the subtitles float over the same X tab.
+• Press Space to pause or resume, ← or → to skip 15 seconds, Shift + < or Shift + > to change speed, and C to toggle subtitles.
+
+What you can listen to
+The reader handles one public post at a time. For other languages, it looks for an English translation. Some posts or translations may be unavailable. It doesn’t transcribe videos or follow entire threads.
+
+Privacy and site access
+The extension uses access to x.com to add the speaker buttons, handle playback shortcuts and show subtitles. It doesn’t edit your posts or account. Scrolling or hovering never fetches a post.
+
+When you choose a post, the extension sends its ID to FxTwitter to retrieve the public text and, if needed, an English translation. FxTwitter sees your IP address and may use another translation provider. Speech and playback stay on your computer. No ads, analytics or saved listening history.
+
+After installing, refresh X Home. Sign in to X if prompted.
+
+Read X posts is free and independent of X, Google and FxTwitter.

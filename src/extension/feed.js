@@ -178,6 +178,27 @@
     clearTimeout(hover);
     hover=undefined;
   }
+  // A tab can outlive the extension version that installed these controls.
+  // In that case Chrome can throw synchronously, before returning a Promise.
+  function connected() {
+    try {if (chrome.runtime?.id) return true;} catch {}
+    retire();
+    return false;
+  }
+  function retire() {
+    window.navigation?.removeEventListener('currententrychange',route);
+    window.removeEventListener('popstate',route);
+    window.removeEventListener('pageshow',route);
+    leaveHome();
+  }
+  async function send(command) {
+    try {
+      return await chrome.runtime.sendMessage({target:'readx',command});
+    } catch (error) {
+      if (error?.message?.includes('Extension context invalidated')) retire();
+      // A failed warmup is optional. A failed selection shows Retry below.
+    }
+  }
   function makeButton(post,{id,group,header}) {
     const button=document.createElement('button');
     button.type='button';
@@ -193,7 +214,7 @@
     button.append(svg);
     // A recycled article can change between the event and the observer callback.
     function current() {
-      if (!onHome() || !button.isConnected || button.parentElement!==entry.host) return false;
+      if (!connected() || !onHome() || !button.isConnected || button.parentElement!==entry.host) return false;
       const live=locate(post);
       return live?.id===id && live.group===group && live.header===header;
     }
@@ -203,7 +224,7 @@
       hover=setTimeout(()=>{
         if (!current() || button.dataset.readxListen!=='idle') return;
         lastWarm=performance.now();
-        chrome.runtime.sendMessage({target:'readx',command:{type:'warm'}}).catch(()=>{});
+        send({type:'warm'});
       },400);
     });
     button.addEventListener('mouseleave',cancelHover);
@@ -213,10 +234,8 @@
       if (!event.isTrusted || !current()) return;
       cancelHover();
       const request=++revision;
-      try {
-        const result=await chrome.runtime.sendMessage({target:'readx',command:{type:'feed',value:id}});
-        if (revision===request) reflect(id,result?.mode || 'error');
-      } catch {if (revision===request) reflect(id,'error');}
+      const result=await send({type:'feed',value:id});
+      if (revision===request) reflect(id,result?.mode || 'error');
     });
     // Keep native Enter/Space activation inside the button, away from X's post shortcuts.
     for (const key of ['keydown','keyup']) button.addEventListener(key,event=>{
@@ -244,21 +263,23 @@
     posts.delete(post);
     if (place) makeButton(post,place);
   }
+  function leaveHome() {
+    home=false;
+    observer.disconnect();
+    sizes?.disconnect();
+    cancelHover();
+    document.adoptedStyleSheets=document.adoptedStyleSheets.filter(sheet=>sheet!==skin);
+    for (const {button} of posts.values()) button.remove();
+    posts.clear();
+  }
   function route() {
-    if (home===onHome()) return false;
-    home=!home;
-    if (home) {
+    if (!connected() || home===onHome()) return false;
+    if (!home) {
+      home=true;
       document.adoptedStyleSheets.push(skin);
       document.querySelectorAll(tweet).forEach(reconcile);
       observer.observe(document,{childList:true,subtree:true,attributeFilter:['href','role','data-testid','data-base-ui-tooltip-trigger','aria-modal','aria-label','hidden','inert','aria-hidden']});
-    } else {
-      observer.disconnect();
-      sizes?.disconnect();
-      cancelHover();
-      document.adoptedStyleSheets=document.adoptedStyleSheets.filter(sheet=>sheet!==skin);
-      for (const {button} of posts.values()) button.remove();
-      posts.clear();
-    }
+    } else leaveHome();
     return true;
   }
   // X reuses article nodes while scrolling. Revisit just the affected posts.

@@ -21,10 +21,8 @@ async function dispatch(command) {
   return chrome.runtime.sendMessage({target:'player',command});
 }
 
-const blue='#1d9bf0';
-const amber={background:'#ffb400',foreground:'#181204'};
-const monochrome={background:'#000000',foreground:'#ffffff'};
-const red={background:'#b91c36',foreground:'#ffffff'};
+const blackOnWhite={background:'#ffffff',foreground:'#000000'};
+const whiteOnBlack={background:'#000000',foreground:'#ffffff'};
 const clearBadge={text:'',title:'Read X posts'};
 const rates=[1,1.2,1.5,2];
 
@@ -37,10 +35,10 @@ function countdown(seconds,phase,colors) {
   return {text,title:'Read X posts · '+phase+' · '+clock+' left',colors};
 }
 function badgeFor({mode,remaining,duration,position,rate=1,id}) {
-  if (mode==='error' && id) return {text:'!',title:'Read X posts · Could not read post · Click for details',colors:red};
+  if (mode==='error' && id) return {text:'!',title:'Read X posts · Could not read post · Click for details',colors:blackOnWhite,error:true};
   if (mode==='loading' || mode==='buffering') {
     if (mode==='buffering' && Number.isFinite(remaining) && remaining>0) {
-      return countdown(Math.ceil(remaining),'Preparing',amber);
+      return countdown(Math.ceil(remaining),'Preparing',blackOnWhite);
     }
     const label=mode==='loading'?'Loading post':remaining===0?'Finishing audio':'Estimating time';
     return {spin:true,text:'',title:'Read X posts · '+label+'…'};
@@ -49,7 +47,7 @@ function badgeFor({mode,remaining,duration,position,rate=1,id}) {
   if (mode==='playing' || mode==='paused') {
     const seconds=Math.ceil((duration-position)/rate);
     if (Number.isFinite(seconds) && seconds>0) {
-      return countdown(seconds,mode==='paused'?'Paused':'Playing',monochrome);
+      return countdown(seconds,mode==='paused'?'Paused':'Playing',whiteOnBlack);
     }
   }
   return clearBadge;
@@ -85,9 +83,9 @@ function renderFace(images,draw) {
 
 function drawLabel(ctx,{text,colors}) {
   if (!text) {
-    ctx.fillStyle=monochrome.background;
+    ctx.fillStyle=whiteOnBlack.background;
     ctx.fillRect(0,0,16,16);
-    ctx.fillStyle=monochrome.foreground;
+    ctx.fillStyle=whiteOnBlack.foreground;
     ctx.beginPath();
     ctx.moveTo(4.5,2.5);
     ctx.lineTo(13,8);
@@ -109,10 +107,10 @@ const ringFrames=[];
 function ringFrame(index) {
   return ringFrames[index] ??= renderFace(null,ctx=>{
     const start=index*Math.PI/6;
-    ctx.fillStyle=monochrome.background;
+    ctx.fillStyle=whiteOnBlack.background;
     ctx.fillRect(0,0,16,16);
     ctx.lineWidth=2.6;
-    ctx.strokeStyle=blue;
+    ctx.strokeStyle=whiteOnBlack.foreground;
     ctx.lineCap='round';
     ctx.beginPath();
     ctx.arc(8,8,5.9,start,start+Math.PI*1.55);
@@ -164,7 +162,7 @@ function turn(from,duration,complete) {
 }
 
 function showSpeed(from,rate) {
-  const label={text:rate+'x',colors:{background:monochrome.background,foreground:blue}};
+  const label={text:rate+'x',colors:blackOnWhite};
   const pixels=renderFace(null,ctx=>drawLabel(ctx,label));
   const current=reveal={pixels};
   turn(from,224,()=>{
@@ -182,7 +180,7 @@ async function showFace(kind,rate,badge,samePost,seek) {
   const changing=previous?.kind!==kind;
   const speedChanged=previous && samePost && rate && lastBadge?.rate && rate!==lastBadge.rate;
   if (changing || speedChanged || seek || !samePost || (reveal && !rate)) stopEffects();
-  const rotate=previous && changing && badge.colors!==red;
+  const rotate=previous && changing && !badge.error;
   const pixels=kind==='ring' ? ringFrame(0) :
     kind==='idle' ? null : renderFace(null,ctx=>drawLabel(ctx,badge));
   face={kind,pixels};
@@ -208,7 +206,7 @@ let pending=Promise.resolve(),timer,lastBadge;
 async function updateBadge(state,speedChange,commandType) {
   const badge=badgeFor(state);
   const {colors,spin}=badge;
-  const rate=colors===monochrome ?
+  const rate=badge.text && (state.mode==='playing' || state.mode==='paused') ?
     (rates.includes(state.rate) ? state.rate : 1) : undefined;
   const title=badge.title+(rate ? ' · '+rate+'×' : '');
   clearTimeout(timer);
@@ -231,8 +229,8 @@ async function updateBadge(state,speedChange,commandType) {
     }
     return;
   }
-  const kind=spin?'ring':colors===amber?'estimate':(rate || state.mode==='ready')?'playback':'idle';
-  let nativeText=colors===red ? '!' : '';
+  const kind=spin?'ring':state.mode==='buffering'?'estimate':(rate || state.mode==='ready')?'playback':'idle';
+  let nativeText=badge.error ? '!' : '';
   try {
     if (seek || !samePost || kind!==face?.kind || rate!==lastBadge?.rate || badge.text!==lastBadge?.text) {
       await showFace(kind,rate,badge,samePost,seek);

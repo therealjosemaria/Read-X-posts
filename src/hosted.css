@@ -1,4 +1,5 @@
-body{width:100%;min-height:100svh;display:grid;place-items:center}
+/* The private loopback reader serves only system typography. */
+body{width:100%;min-height:100svh;display:grid;place-items:center;font-family:var(--system-fonts);font-weight:400;letter-spacing:normal}
 main{box-sizing:border-box;width:min(100vw,460px);margin-bottom:8vh}
 .entry{display:flex;align-items:center;gap:9px}
 .entry{border:1px solid transparent;background:var(--soft);padding:5px 5px 5px 15px;border-radius:999px;margin-top:17px}

@@ -48,6 +48,10 @@ for (const file of ['src/extension/synthesis.js','src/extension/michael.js','src
   'models/am_michael.bin','models/model_quantized.onnx','models/tokenizer.json']) {
   fs.copyFileSync(path.join(__dirname,'..',file),path.join(out,path.basename(file)));
 }
+// Keep the popup self-contained. This variable font covers all UI weights.
+const inter=path.join(__dirname,'../node_modules/@fontsource-variable/inter');
+fs.copyFileSync(path.join(inter,'files/inter-latin-wght-normal.woff2'),path.join(out,'inter-latin.woff2'));
+fs.copyFileSync(path.join(inter,'LICENSE'),path.join(out,'Inter-OFL.txt'));
 // Keep upstream modules and notices intact. Bundle only the US English runtime.
 for (const file of require('./misaki-files.json')) {
   const target=path.join(out,'misaki',file);

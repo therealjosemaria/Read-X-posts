@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
   "name": "Read X posts",
-  "version": "0.19.2",
+  "version": "0.19.3",
   "minimum_chrome_version": "116",
   "cross_origin_opener_policy": {"value": "same-origin"},
   "cross_origin_embedder_policy": {"value": "require-corp"},
-  "description": "Click the speaker on an X Home post to hear it aloud. Open the toolbar player for speed, seeking and subtitles.",
+  "description": "Click the speaker on a public X post to hear it read aloud in a natural English voice, right from your Home feed.",
   "permissions": ["offscreen"],
   "content_scripts": [{
     "matches": ["https://x.com/*"],
@@ -30,6 +30,6 @@
   "background": {"service_worker": "worker.js"},
   "incognito": "not_allowed",
   "content_security_policy": {
-    "extension_pages": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; media-src blob:; style-src 'self'; connect-src 'self' https://api.fxtwitter.com/2/status/ https://api.fxtwitter.com/i/status/; object-src 'none'; base-uri 'none'; form-action 'none'"
+    "extension_pages": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; media-src blob:; style-src 'self'; font-src 'self'; connect-src 'self' https://api.fxtwitter.com/2/status/ https://api.fxtwitter.com/i/status/; object-src 'none'; base-uri 'none'; form-action 'none'"
   }
 }

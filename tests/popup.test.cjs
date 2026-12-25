@@ -10,7 +10,7 @@ async function setup(t,{sendToTab,url,state={mode:'idle'},storage=new Map()}={})
   const w=dom.window,doc=w.document;
   t.after(()=>w.close());
   const calls=[],commands=[],queries=[],requests=[],connections=[];
-  let reads=0,notify,disconnected=0;
+  let reads=0,notify,port,disconnected=0;
   Object.defineProperty(w,'localStorage',{value:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)}});
   w.chrome={
     permissions:{async request(options){requests.push(options);return true;}},
@@ -18,7 +18,7 @@ async function setup(t,{sendToTab,url,state={mode:'idle'},storage=new Map()}={})
     runtime:{
       connect({name}){
         connections.push(name);
-        return {onMessage:{addListener(fn){notify=fn;}},disconnect(){disconnected++;}};
+        return port={onMessage:{addListener(fn){notify=fn;}},disconnect(){disconnected++;}};
       },
       async sendMessage({command}){
         calls.push(command.type);
@@ -38,7 +38,7 @@ async function setup(t,{sendToTab,url,state={mode:'idle'},storage=new Map()}={})
   await tick();
   return {w,doc,calls,commands,connections,requests,queries,reads:()=>reads,
     mediaEvent(mode){state={...state,mode};notify('refresh');},
-    disconnected:()=>disconnected,button:doc.getElementById('listen')};
+    disconnected:()=>disconnected,get port(){return port;},button:doc.getElementById('listen')};
 }
 
 test('toolbar always opens the controls without touching the clipboard or changing posts, including after upgrades',async t=>{
@@ -249,6 +249,8 @@ test('Read X posts uses the same casing in Chrome, the popup and the toolbar',as
   const manifest=JSON.parse(src('manifest.json'));
   assert.equal(manifest.name,'Read X posts');
   assert.ok(manifest.description.length>0 && manifest.description.length<=132);
+  assert.match(manifest.description,/speaker.*public X post/i);
+  assert.doesNotMatch(manifest.description,/paste|clipboard/i);
   assert.equal(manifest.action.default_title,manifest.name);
   assert.equal(doc.title,manifest.name);
   assert.equal(doc.getElementById('brand').getAttribute('aria-label'),manifest.name);
@@ -417,6 +419,25 @@ test('only X has a static page script and the popup requests no clipboard access
     "connect-src 'self' https://api.fxtwitter.com/2/status/ https://api.fxtwitter.com/i/status/");
 });
 
+test('popup typography uses only a packaged variable font and system fallbacks',()=>{
+  const policy=JSON.parse(src('manifest.json')).content_security_policy.extension_pages;
+  assert.deepEqual(policy.split('; ').filter(rule=>rule.startsWith('font-src')),["font-src 'self'"]);
+  const css=src('reader.css');
+  assert.deepEqual([...css.matchAll(/url\(([^)]+)\)/g)].map(match=>match[1]),['"inter-latin.woff2"']);
+  assert.match(css,/@font-face\s*\{[^}]*font-family:Inter;[^}]*font-weight:100 900;/);
+  assert.match(css,/body\{[^}]*Inter,var\(--system-fonts\)/);
+  assert.match(css,/#speedChoices button\{[^}]*tabular-nums/);
+});
+
+test('a disconnected popup channel does not interrupt cleanup on page hide',async t=>{
+  const p=await setup(t,{state:{mode:'playing',id:'12345',position:0,duration:14,rate:1}});
+  const errors=[];
+  p.w.addEventListener('error',event=>errors.push(event.message));
+  p.port.disconnect=()=>{throw Error('Extension context invalidated.');};
+  p.w.dispatchEvent(new p.w.Event('pagehide'));
+  assert.deepEqual(errors,[]);
+});
+
 test('a translation error stays visible until cleared without replaying the post',async t=>{
   const error='No English translation available for this post.';
   const p=await setup(t,{state:{mode:'error',id:'555',error}});
@@ -453,7 +474,7 @@ test('the idle hint uses the same accessible speaker as the X Home control',asyn
   const hint=doc.getElementById('homeHint');
   const icon=hint.querySelector('svg[role="img"][aria-label="the speaker"]');
   assert.ok(icon);
-  assert.equal(icon.previousSibling.textContent,'On X Home, click ');
+  assert.equal(icon.previousSibling.textContent,'On a post, click ');
   assert.equal(icon.nextSibling.textContent,' to listen.');
   assert.equal(hint.querySelector('button, a'),null);
   const feed=fs.readFileSync(require.resolve('../src/extension/feed.js'),'utf8');
@@ -462,12 +483,12 @@ test('the idle hint uses the same accessible speaker as the X Home control',asyn
 
 test('only confirmed X Home receives a refresh warning, even when Chrome withholds the active address',async t=>{
   for (const [url,response,expected,probed] of [
-    ['https://x.com/home',true,/^On X Home, click\s+to listen\.$/,true],
+    ['https://x.com/home',true,/^On a post, click\s+to listen\.$/,true],
     ['https://x.com/home','no-speakers',/No supported posts/,true],
     ['https://x.com/?timeline',null,/Refresh X Home/,true],
-    ['https://x.com/messages',null,/^On X Home, click\s+to listen\.$/,false],
-    ['https://example.org/',null,/^On X Home, click\s+to listen\.$/,false],
-    [undefined,null,/^On X Home, click\s+to listen\.$/,true],
+    ['https://x.com/messages',null,/^On a post, click\s+to listen\.$/,false],
+    ['https://example.org/',null,/^On a post, click\s+to listen\.$/,false],
+    [undefined,null,/^On a post, click\s+to listen\.$/,true],
     [undefined,'no-speakers',/No supported posts/,true]
   ]) {
     const probes=[];
@@ -479,7 +500,7 @@ test('only confirmed X Home receives a refresh warning, even when Chrome withhol
     const hint=p.doc.getElementById('homeHint');
     assert.equal(hint.hidden,false);
     assert.match(hint.textContent,expected);
-    assert.equal(!!hint.querySelector("svg"),hint.textContent.startsWith("On X Home,"));
+    assert.equal(!!hint.querySelector("svg"),hint.textContent.startsWith("On a post,"));
     assert.deepEqual(probes,probed?[[42,{target:'readx-home'},{frameId:0}]]:[]);
     assert.deepEqual(p.queries,[{active:true,currentWindow:true}]);
     assert.deepEqual(p.requests,[]);

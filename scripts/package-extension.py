@@ -10,7 +10,7 @@ features.onnx residuals-1.onnx upsample.onnx residuals-2.onnx waveform.onnx gpu-
 acceleration.mjs ort.webgpu.bundle.min.mjs ort-wasm-simd-threaded.jsep.mjs ort-wasm-simd-threaded.jsep.wasm
 tokenizer.json ort.wasm.bundle.min.mjs ort-wasm-simd-threaded.mjs
 ort-wasm-simd-threaded.wasm pronunciation.mjs Apache-2.0.txt SOURCES.txt
-ORT-LICENSE.txt ORT-NOTICES.txt""".split()
+ORT-LICENSE.txt ORT-NOTICES.txt inter-latin.woff2 Inter-OFL.txt""".split()
 misaki = json.loads(Path(__file__).with_name("misaki-files.json").read_text())
 for name in misaki:
     original = dist.parent / "node_modules/misaki-js" / name

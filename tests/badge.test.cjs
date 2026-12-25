@@ -146,7 +146,7 @@ function clock(r,text,background,foreground) {
 
 function estimate(r,text) {
   assert.match(r.titles.at(-1),/^Read X posts · Preparing · \d+:\d\d left$/);
-  clock(r,text,'#ffb400','#181204');
+  clock(r,text,'#ffffff','#000000');
 }
 
 function timer(r,text,rate=1) {
@@ -159,7 +159,7 @@ function speedFace(r,rate) {
   assert.ok(r.titles.at(-1).endsWith(' · '+rate+'×'));
   assert.ok(r.hold(),'speed should remain visible for 400 ms');
   assert.equal(r.interval(32),undefined);
-  clock(r,rate+'x','#000000','#1d9bf0');
+  clock(r,rate+'x','#ffffff','#000000');
 }
 
 function ready(r) {
@@ -265,11 +265,12 @@ test('a fast post supersedes unfinished turns without reviving the ring or the e
   const spin=r.interval(80);
   r.turn();
   assert.equal(r.turns.at(-1).from[16].layers[0].image,'icons/16.png');
-  assert.equal(r.turns.at(-1).to[16].strokeStyle,'#1d9bf0');
+  assert.equal(r.turns.at(-1).to[16].strokeStyle,'#ffffff');
   await r.update({mode:'buffering',remaining:1});
   const staleEstimate=r.interval(32);
   r.turn();
-  assert.equal(r.turns.at(-1).to[16].layers[0].fill,'#ffb400');
+  assert.equal(r.turns.at(-1).to[16].layers[0].fill,'#ffffff');
+  assert.equal(r.turns.at(-1).to[16].layers[1].fill,'#000000');
   await r.poll({mode:'playing',duration:5,position:0});
   const calls=r.icons.length;
   spin();
@@ -304,12 +305,13 @@ test('a running countdown stays on the same face through digit and minute change
   assert.equal(r.turns.length,0);
 });
 
-test('background errors show a private, non-polling badge and a hint to open controls',async()=>{
+test('errors show a black exclamation mark on white without exposing post details or polling',async()=>{
   const r=await setup({mode:'loading'});
   assert.match(r.titles.at(-1),/Loading post/);
   await r.poll({mode:'error',id:'123456789',error:'Sensitive error detail'});
   assert.equal(r.badge.at(-1),'!');
-  assert.equal(r.backgrounds.at(-1),'#b91c36');
+  assert.equal(r.backgrounds.at(-1),'#ffffff');
+  assert.equal(r.foregrounds.at(-1),'#000000');
   assert.equal(r.polling(),false);
   assert.match(r.titles.at(-1),/Click for details/);
   assert.doesNotMatch(r.titles.at(-1),/123456789|Sensitive/);
@@ -398,8 +400,8 @@ test('speed stays hidden through loading, preparation and ready until playback s
 test('a native preparation fallback clears its badge when audio is ready and never shows a speed',async()=>{
   const r=await setup({mode:'buffering',remaining:19,rate:2},{noCanvas:true});
   assert.equal(r.badge.at(-1),'19s');
-  assert.equal(r.backgrounds.at(-1),'#ffb400');
-  assert.equal(r.foregrounds.at(-1),'#181204');
+  assert.equal(r.backgrounds.at(-1),'#ffffff');
+  assert.equal(r.foregrounds.at(-1),'#000000');
   assert.deepEqual(r.icons.at(-1),manifest.action.default_icon);
   assert.equal(r.titles.at(-1),'Read X posts · Preparing · 0:19 left');
   await r.poll({mode:'ready',rate:2});
@@ -423,7 +425,7 @@ test('an unavailable duration, errors and a closed player clear the badge withou
   }
 });
 
-test('identical seconds switch from amber to a full black and white clock on playback',async()=>{
+test('the clock inverts from black on white to white on black even when the seconds match',async()=>{
   const r=await setup({mode:'buffering',remaining:42});
   estimate(r,'42s');
   const playing={mode:'playing',position:38,duration:80,rate:1,remaining:0,id:'123456789',caption:'Private content'};
@@ -705,12 +707,12 @@ test('a single spinner rotates without additional player reads and stops as soon
     assert.equal(image.height,size);
     assert.equal(image.layers.length,2);
     assert.deepEqual(image.layers[0],{fill:'#000000',alpha:1,x:0,y:0,width:16,height:16});
-    assert.equal(image.layers.at(-1).stroke,'#1d9bf0');
+    assert.equal(image.layers.at(-1).stroke,'#ffffff');
     assert.equal(image.layers.at(-1).lineWidth,2.6);
     assert.deepEqual(image.scaleBy,[size/16,size/16]);
     assert.deepEqual(image.arcArgs.slice(0,3),[8,8,5.9]);
     assert.ok(image.arcArgs[4]>Math.PI && image.arcArgs[4]<Math.PI*2);
-    assert.equal(image.strokeStyle,'#1d9bf0');
+    assert.equal(image.strokeStyle,'#ffffff');
     assert.equal(image.lineCap,'round');
   }
   for(let n=0;n<12;n++) r.frame();
@@ -751,7 +753,7 @@ test('speed updates even when the displayed second is unchanged and resets on co
   assert.equal(r.badge.at(-1),'');
 });
 
-test('a short post can go straight from the blue ring to a monochrome timer',async()=>{
+test('a short post can go straight from the white ring to a white countdown on black',async()=>{
   const r=await setup({mode:'loading'});
   r.frame();
   await r.poll({mode:'playing',position:0,duration:6,rate:2});
