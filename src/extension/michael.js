@@ -1,8 +1,9 @@
 'use strict';
 // Shared by the extension's offscreen document and the private hosted reader.
 const readxPlayer=(()=>{
+  const extension=location.protocol==='chrome-extension:';
   const sampleRate=24000;
-  const rates=[1,1.25,1.5,2];
+  const rates=[1,1.2,1.5,2];
   const skipSeconds=15;
   let autoplay=true,trackDuration=0;
   let mode='idle',id='',rate=1,error='',request,worker,media;
@@ -29,30 +30,29 @@ const readxPlayer=(()=>{
     } catch {takeWarmWorker()?.terminate();}
   }
 
-  let subtitles=location.protocol!=='chrome-extension:', cues=[], overlay, lastCaption, captionTab, overlayRequested=false;
+  let subtitles=!extension, cues=[], overlay, lastCaption, overlayRequested=false;
   try {
     const saved=localStorage.getItem('readx.subtitles');
     if (saved!=null) subtitles=saved==='true';
   } catch {}
   const popups=new Set();
-  let speedPort,speedTab;
-  function requestControls(type,tabId) {
-    const command={type,tabId};
-    // A full navigation can replace the page while speech is being prepared.
-    if (feedSource?.tabId===tabId) command.documentId=feedSource.documentId;
-    chrome.runtime.sendMessage({target:'readx',command}).catch(()=>{});
+  let speedPort;
+  function requestControls(type) {
+    // The tab can navigate while audio is being prepared. Address only the
+    // original X document, even when resuming from a popup on a different tab.
+    const {tabId,documentId}=feedSource;
+    chrome.runtime.sendMessage({target:'readx',command:{type,tabId,documentId}}).catch(()=>{});
+  }
+  function selectedDocument(sender) {
+    return feedSource && sender.frameId===0 && sender.tab?.id===feedSource.tabId &&
+      sender.documentId===feedSource.documentId;
   }
   function releaseSpeedKeys() {
-    speedTab=undefined;
     speedPort?.disconnect();
     speedPort=null;
   }
-  function enableSpeedKeys(tabId) {
-    if (!Number.isInteger(tabId) || tabId<0 || location.protocol!=='chrome-extension:' ||
-        (speedTab===tabId && speedPort)) return;
-    releaseSpeedKeys();
-    speedTab=tabId;
-    requestControls('speedKeys',tabId);
+  function enableSpeedKeys() {
+    if (extension && feedSource && !speedPort) requestControls('speedKeys');
   }
   function enableSeeking() {
     // The page can connect before synthesis finishes or after a resume.
@@ -93,9 +93,9 @@ const readxPlayer=(()=>{
     if (!overlay) {
       // Only inject once the popup has closed and there is something to show.
       // A restricted page or navigation must not cause retries on every tick.
-      if (text && Number.isInteger(captionTab) && !overlayRequested) {
+      if (text && extension && feedSource && !overlayRequested) {
         overlayRequested=true;
-        requestControls('overlay',captionTab);
+        requestControls('overlay');
       }
       return;
     }
@@ -107,17 +107,16 @@ const readxPlayer=(()=>{
     overlay?.disconnect();
     overlay=null;
     lastCaption=undefined;
-    captionTab=undefined;
     overlayRequested=false;
   }
   function setPageSubtitles(enabled) {
     // Handle both C and a click on the floating text here. A delayed message
     // via the worker could otherwise undo the next key press.
-    dispatch({type:'subtitles',value:enabled,captionTabId:speedTab});
+    dispatch({type:'subtitles',value:enabled});
     try {localStorage.setItem('readx.subtitles',String(enabled));} catch {}
     refreshPopup();
   }
-  if (location.protocol==='chrome-extension:') {
+  if (extension) {
     chrome.runtime.onConnect.addListener(port=>{
       if (port.sender.id!==chrome.runtime.id) return port.disconnect();
       if (port.name==='readx-popup') {
@@ -125,13 +124,16 @@ const readxPlayer=(()=>{
         popups.add(port);
         port.onDisconnect.addListener(()=>{popups.delete(port);updateOverlay();});
       } else if (port.name==='readx-speed') {
-        if (speedPort || speedTab===undefined || port.sender.tab?.id!==speedTab ||
-            port.sender.frameId!==0) return port.disconnect();
+        if (speedPort || !selectedDocument(port.sender) ||
+            ['idle','done','error'].includes(mode)) return port.disconnect();
         speedPort=port;
         port.onMessage.addListener(action=>{
           if (port!==speedPort) return;
           if (action==='toggleSubtitles') return setPageSubtitles(!subtitles);
-          if (action==='backward' || action==='forward') {
+          if (action==='togglePlayback') {
+            if (!media || !['ready','paused','playing'].includes(mode)) return;
+            dispatch({type:mode==='playing'?'pause':'resume'});
+          } else if (action==='backward' || action==='forward') {
             if (!media) return;
             dispatch({type:'skip',value:action});
           } else {
@@ -140,13 +142,13 @@ const readxPlayer=(()=>{
             if (!next) return;
             dispatch({type:'speed',speed:next});
           }
-          refreshBadge();
+          refreshControls();
         });
         port.onDisconnect.addListener(()=>{if (speedPort===port) speedPort=null;});
         port.postMessage('enable');
         enableSeeking();
       } else if (port.name==='readx-caption') {
-        if (!subtitles || !overlayRequested || port.sender.tab?.id!==captionTab || overlay) return port.disconnect();
+        if (!subtitles || !overlayRequested || !selectedDocument(port.sender) || overlay) return port.disconnect();
         overlay=port;
         port.onMessage.addListener(action=>{
           if (overlay===port && action==='dismiss') setPageSubtitles(false);
@@ -202,16 +204,14 @@ const readxPlayer=(()=>{
     id=failedId;
     mode='error';
     error=message;
-    refreshBadge();
+    refreshControls();
   }
-  // Catch transitions between one-second samples, especially for short posts.
-  // Ask for a fresh state so a late event cannot restore a previous countdown.
-  function refreshBadge() {
-    if (location.protocol==='chrome-extension:') {
-      chrome.runtime.sendMessage({target:'readx',command:{type:'state'}}).catch(()=>{});
-    }
+  // A paused or ready track may have no poller. Ask the worker and any open
+  // popup to read current state, so delayed events cannot restore stale values.
+  function refreshControls() {
+    if (extension) chrome.runtime.sendMessage({target:'readx',command:{type:'refresh'}}).catch(()=>{});
+    refreshPopup();
   }
-  // Paused and ready players are not polling for changes from outside the popup.
   function refreshPopup() {
     for (const port of popups) {
       try {port.postMessage('refresh');} catch {}
@@ -227,7 +227,7 @@ const readxPlayer=(()=>{
       if (media===audio && mode==='playing' && audio.paused) {
         mode='paused';
         error='Audio ready. Press Resume to listen.';
-        refreshBadge();
+        refreshControls();
       }
     });
   }
@@ -269,11 +269,14 @@ const readxPlayer=(()=>{
           backend=data.backend;
           started=now;
           due=msPerToken[backend] ? now+(total-resumeAt)*msPerToken[backend] : 0;
+          if (due) refreshControls();
           return;
         }
+        const firstEstimate=!due && data.completed<total;
         msPerToken[backend]=(now-started)/(data.completed-resumeAt);
         due=now+(total-data.completed)*msPerToken[backend];
         append(data);
+        if (firstEstimate) refreshControls();
       };
       job.postMessage({passages,cpuOnly:gpuFailed,resumeAt});
     }
@@ -297,30 +300,38 @@ const readxPlayer=(()=>{
         audio.preload='auto';
         audio.preservesPitch=true;
         audio.defaultPlaybackRate=rate;
-        audio.ontimeupdate=audio.onseeked=updateOverlay;
+        audio.ontimeupdate=updateOverlay;
+        audio.onseeked=()=>{
+          if (media!==audio) return;
+          updateOverlay();
+          // The toolbar clock stops polling while paused. A native media
+          // seek can still change the position without a popup command.
+          if (mode==='paused' || mode==='ready') refreshControls();
+        };
         // Chrome can control the element directly through the OS media keys.
         audio.onplaying=()=>{
           if (media!==audio || audio.paused) return;
-          const external=mode!=='playing';
+          const replay=mode==='done';
           mode='playing';
           error='';
           updateOverlay();
-          refreshBadge();
-          if (external) refreshPopup();
+          refreshControls();
+          if (replay) enableSpeedKeys();
         };
         audio.onpause=()=>{
           if (media!==audio || !audio.paused || audio.ended || mode!=='playing') return;
           mode='paused';
           updateOverlay();
-          refreshBadge();
+          refreshControls();
         };
-        audio.onended=()=>{if (media===audio) {mode='done';releaseSpeedKeys();updateOverlay();refreshBadge();}};
+        audio.onended=()=>{if (media===audio) {mode='done';releaseSpeedKeys();updateOverlay();refreshControls();}};
         audio.onerror=()=>{if (media===audio) fail('Chrome could not play the prepared audio.');};
         audio.src=URL.createObjectURL(blob);
         if (autoplay) resume();
-        else {mode='ready';refreshBadge();}
+        else mode='ready';
         enableSeeking();
         updateOverlay();
+        refreshControls();
       } catch {
         fail('Could not assemble the audio. Please retry.');
       }
@@ -329,7 +340,7 @@ const readxPlayer=(()=>{
   }
   function detectLanguage(text) {
     // The offscreen document only has access to chrome.runtime.
-    if (location.protocol==='chrome-extension:') {
+    if (extension) {
       return chrome.runtime.sendMessage({target:'readx',command:{type:'language',text}});
     }
   }
@@ -349,13 +360,20 @@ const readxPlayer=(()=>{
       if (request===lookup) request=null;
     }
   }
-  function dispatch({type,value,speed,autoplay:automatic,captionTabId,speedTabId,enableOnOpen,fromClipboard,previousId,manual,source}) {
+  function dispatch({type,value,speed,autoplay:automatic,previousId,source}) {
     if (type==='warm') {
       warmVoice();
       return {};
     }
-    if (type==='feed') {
-      if (!value || PostLink.id('https://x.com/i/status/'+value)!==value) return {mode:'error'};
+    const selected=type==='feed';
+    if (selected) {
+      if (!value || PostLink.id('https://x.com/i/status/'+value)!==value ||
+          !Number.isInteger(source?.tabId) || source.tabId<0 ||
+          typeof source.documentId!=='string' || !source.documentId) return {mode:'error'};
+      if (feedSource?.tabId!==source.tabId || feedSource.documentId!==source.documentId) {
+        releaseSpeedKeys();
+        closeOverlay();
+      }
       feedSource=source;
       if (value!==id || mode==='error') {
         try {automatic=localStorage.getItem('readx.autoplay')!=='false';} catch {}
@@ -365,63 +383,10 @@ const readxPlayer=(()=>{
       else if (['ready','paused','done'].includes(mode)) type='resume';
       else type='state'; // Repeated clicks leave the current lookup or synthesis intact.
     }
-    if (type==='toolbar') {
-      // The worker checks the Chrome grant. Check the saved preference here,
-      // where the paste, comparison and player handoff can be synchronous.
-      let copied,playWhenReady,enabled=false;
-      try {
-        if (enableOnOpen && localStorage.getItem('readx.clipboardMode')==null) {
-          localStorage.setItem('readx.clipboardMode','onOpen');
-        }
-        enabled=!manual && localStorage.getItem('readx.clipboardMode')==='onOpen';
-        playWhenReady=localStorage.getItem('readx.autoplay')!=='false';
-        if (enabled) copied=pasteCopiedId();
-      } catch {} // The transport still works when the clipboard is unavailable.
-      if (!copied || copied===id) {
-        if (mode==='playing') return dispatch({type:'pause'});
-        if (mode==='paused' || mode==='ready' || (mode==='done' && copied===id)) {
-          return dispatch({type:'resume',speedTabId,captionTabId});
-        }
-        return {showPlayer:!enableOnOpen && ['idle','error','done'].includes(mode)};
-      }
-      const result=dispatch({type:'play',value:copied,previousId:id,fromClipboard:true,
-        speed:1,autoplay:playWhenReady,speedTabId,captionTabId:subtitles?captionTabId:undefined});
-      return {...result,showPlayer:!enableOnOpen && !playWhenReady};
-    }
-    if (type==='enableAutoFill' || (type==='pastePlay' && enableOnOpen)) {
-      // Chrome may have closed the popup to ask for permission. Save the
-      // decision here, even if the clipboard contains no supported link.
-      try {localStorage.setItem('readx.clipboardMode','onOpen');}
-      catch {return {pasteError:'Could not save the setting. Paste a link manually.'};}
-      if (type==='enableAutoFill') return {autoFill:true};
-      const result=mode==='idle' ? dispatch({type,speed,autoplay:automatic,captionTabId,speedTabId}) : dispatch({type:'state'});
-      return {...result,autoFill:true};
-    }
-    if (fromClipboard) {
-      // Only replace the post that was current when this click began. A
-      // delayed read must not undo Stop or displace a newer selection.
-      let allowed=false;
-      try {allowed=localStorage.getItem('readx.clipboardMode')==='onOpen';} catch {}
-      const stale=previousId===undefined ? !['idle','done','error'].includes(mode) : previousId!==id;
-      if (!allowed || stale) return dispatch({type:'state'});
-      // Chrome 116–126 performs its toolbar clipboard check in the popup.
-      // Apply its action only to the same post in the expected playback state.
-      if (type==='pause' && previousId && mode==='playing') return dispatch({type});
-      if (type==='resume' && previousId && ['paused','ready','done'].includes(mode)) {
-        return dispatch({type,speedTabId,captionTabId});
-      }
-      if (type!=='play' || value===id || !value ||
-          PostLink.id('https://x.com/i/status/'+value)!==value) return dispatch({type:'state'});
-    }
-    if (type==='pastePlay' || type==='pasteOnly') {
-      try {value=pasteCopiedId();}
-      catch {return {pasteError:'Clipboard unavailable. Paste a link manually.'};}
-      if (!value) return {pasteError:'Copy a public X post link first.'};
-      if (type==='pasteOnly') return {pasteId:value};
-      if (value!==id || mode==='error') type='play';
-      else type=['paused','ready','done'].includes(mode) ? 'resume' : 'state';
-    }
-    if (rates.includes(speed)) {
+    // Only the private hosted reader accepts a manually supplied post ID.
+    const startPost=type==='play' && (selected || !extension) &&
+      PostLink.id('https://x.com/i/status/'+value)===value;
+    if ((type==='speed' || startPost) && rates.includes(speed)) {
       rate=speed;
       if (media) media.playbackRate=rate;
     }
@@ -434,17 +399,12 @@ const readxPlayer=(()=>{
       takeWarmWorker()?.terminate();
       clear();
     }
-    if (type==='play' && PostLink.id('https://x.com/i/status/'+value)===value) {
+    if (startPost) {
       feedSource=source;
       autoplay=automatic!==false;
       start(value);
     }
-    if ((type==='play' || type==='resume' || source) && id && mode!=='error') enableSpeedKeys(speedTabId);
-    if (subtitles && id && mode!=='error' && Number.isInteger(captionTabId) &&
-        (captionTabId!==captionTab || !overlay)) {
-      closeOverlay();
-      captionTab=captionTabId;
-    }
+    if ((selected || type==='resume') && id && mode!=='error') enableSpeedKeys();
     if (type==='autoplay' && (mode==='loading' || mode==='buffering')) autoplay=value===true;
     const duration=media?.duration || trackDuration;
     if (media) {
@@ -461,7 +421,7 @@ const readxPlayer=(()=>{
       if (Number.isFinite(target) && duration>0) {
         media.currentTime=Math.max(0,Math.min(duration,target));
         if (target>=duration) {media.pause();mode='done';releaseSpeedKeys();}
-        else if (mode==='done') mode='paused';
+        else if (mode==='done') {mode='paused';enableSpeedKeys();}
       }
     }
     updateOverlay();

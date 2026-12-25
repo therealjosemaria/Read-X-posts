@@ -5,7 +5,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 dist = Path(__file__).resolve().parents[1] / "dist"
 files = """README.md manifest.json worker.js player.html reader.html reader.css reader-core.js post-link.js
-app.js clipboard.js feed.js speed-keys.js overlay.js michael.js synthesis.js model_quantized.onnx am_michael.bin
+app.js feed.js speed-keys.js overlay.js michael.js synthesis.js model_quantized.onnx am_michael.bin
 features.onnx residuals-1.onnx upsample.onnx residuals-2.onnx waveform.onnx gpu-check.bin
 acceleration.mjs ort.webgpu.bundle.min.mjs ort-wasm-simd-threaded.jsep.mjs ort-wasm-simd-threaded.jsep.wasm
 tokenizer.json ort.wasm.bundle.min.mjs ort-wasm-simd-threaded.mjs
@@ -19,6 +19,8 @@ for name in misaki:
     files.append("misaki/" + name)
 manifest = json.loads((dist / "Read-X-posts/manifest.json").read_text())
 files += sorted(set(manifest["icons"].values()) | set(manifest["action"]["default_icon"].values()))
+files += [f"icons/{rate}x-{size}.png" for rate in ("1", "1.2", "1.5", "2")
+          for size in manifest["action"]["default_icon"]]
 files += ["LICENSE", "PRIVACY.md", "THIRD_PARTY_NOTICES.md"]
 
 # Keep the unpacked extension and both release archives on the same allowlist.

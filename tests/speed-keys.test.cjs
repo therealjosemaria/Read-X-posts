@@ -23,8 +23,11 @@ function page(top=true) {
     ports.push(port);
     return port;
   }};
-  const context=vm.createContext({window,document,chrome:{runtime},AbortController});
-  function inject(){vm.runInContext(script,context);return ports.at(-1);}
+  const readxControls={};
+  const context=vm.createContext({window,document,chrome:{runtime},AbortController,readxControls});
+  vm.runInContext(script,context);
+  assert.equal(ports.length,0);
+  function inject(){readxControls.speedKeys();return ports.at(-1);}
   const listeners=()=>getEventListeners(window,'keydown');
   // A synthetic DOM event cannot be trusted. Exercise the actual registered
   // handler directly, including the trusted-event guard.
@@ -93,11 +96,33 @@ test('only a seekable track captures unmodified left and right arrows, independe
   assert.deepEqual(r.sent,[1,'backward','forward',-1,'backward']);
 });
 
+test('Space toggles a prepared track once and leaves focused controls and media alone',t=>{
+  const r=page();
+  const space=(...nodes)=>r.press(' ',{shiftKey:false,composedPath:()=>[...nodes,r.document,r.window]});
+  r.port.receive('enable');
+  assert.equal(space(),false);
+  r.port.receive('seekable');
+  assert.equal(space(),true);
+  assert.equal(r.press(' '),false); // Shift+Space still scrolls.
+  const dom=new JSDOM('<button data-readx-listen="playing"><span></span></button><button></button>'+
+    '<a href="/"></a><video controls></video><div role="slider"></div><div role="button"></div>');
+  t.after(()=>dom.window.close());
+  const {body}=dom.window.document;
+  for (const control of body.children) assert.equal(space(control),false);
+  const speaker=body.firstElementChild;
+  assert.equal(space(speaker.firstElementChild,speaker),false);
+  assert.equal(r.press('ArrowRight',{shiftKey:false,composedPath:()=>[speaker]}),true);
+  assert.equal(r.press('ArrowLeft',{shiftKey:false,composedPath:()=>[body.querySelector('video')]}),false);
+  r.port.drop();
+  assert.equal(space(),false);
+  assert.deepEqual(r.sent,['togglePlayback','forward']);
+});
+
 test('other keys, modified shortcuts, composition, repeats and synthetic events pass through',()=>{
   const r=page();
   r.port.receive('enable');
   r.port.receive('seekable');
-  for (const key of [' ','F8','ArrowUp','ArrowDown','a','Process','Dead','?']) {
+  for (const key of ['F8','ArrowUp','ArrowDown','a','Process','Dead','?']) {
     for (const shiftKey of [true,false]) assert.equal(r.press(key,{shiftKey}),false);
   }
   assert.equal(r.press('>',{shiftKey:false}),false);
@@ -106,7 +131,7 @@ test('other keys, modified shortcuts, composition, repeats and synthetic events 
     {getModifierState:key=>key==='AltGraph'},{isTrusted:false},{defaultPrevented:true},
     {isComposing:true},{keyCode:229},{repeat:true}]) {
     assert.equal(r.press('>',options),false);
-    for (const key of ['ArrowLeft','ArrowRight','c']) assert.equal(r.press(key,{shiftKey:false,...options}),false);
+    for (const key of ['ArrowLeft','ArrowRight','c',' ']) assert.equal(r.press(key,{shiftKey:false,...options}),false);
   }
   assert.equal(r.press('.',{code:'NumpadDecimal'}),false);
   assert.equal(r.press('?',{code:'Comma'}),false);
@@ -126,6 +151,7 @@ test('playback shortcuts leave typing alone throughout the composed path and in 
     assert.equal(r.press('<',{composedPath}),false);
     assert.equal(r.press('ArrowLeft',{shiftKey:false,composedPath}),false);
     assert.equal(r.press('c',{shiftKey:false,composedPath}),false);
+    assert.equal(r.press(' ',{shiftKey:false,composedPath}),false);
   }
   r.document.designMode='on';
   assert.equal(r.press('>'),false);

@@ -1,223 +1,75 @@
 'use strict';
-const {test}=require('node:test');
+const test=require('node:test');
 const assert=require('node:assert/strict');
-const pasteWorker=require('./paste-worker.cjs');
-const tick=()=>new Promise(resolve=>setImmediate(resolve));
-const tab={id:7,windowId:21,url:'https://private.invalid',title:'Unrelated'};
-const first='https://x.com/handle/status/123456789?s=private';
-const second='https://x.com/other/status/999999999/video/1?t=private';
+const extensionWorker=require('./extension-worker.cjs');
+const manifest=require('../src/extension/manifest.json');
 
-function setup({mode='onOpen',granted=true,autoplay=true,subtitles=false,version=144,failOpen=false,allow=true}={}) {
-  let text=first,reads=0;
-  const opened=[],prefs=new Map([['readx.clipboardMode',mode],['readx.autoplay',String(autoplay)],
-    ['readx.subtitles',String(subtitles)]]);
-  const grants=new Set(),requests=[],scripts=[];
-  if (granted) grants.add('clipboardRead');
-  if (subtitles || granted) grants.add('scripting');
-  const worker=pasteWorker({
-    getAll(callback){callback({permissions:[...grants]});},
-    async remove({permissions}){for (const p of permissions) grants.delete(p);},
-    async contains({permissions}){return permissions.every(p=>grants.has(p));},
-    async request({permissions}){
-      requests.push([...permissions]);
-      if (allow===false || (permissions.includes('clipboardRead') && !await allow)) return false;
-      for (const permission of permissions) grants.add(permission);
-      return true;
-    }
-  },()=>{reads++;return text;},{
-    chromeVersion:version,
-    scripting:{async executeScript(options){scripts.push(structuredClone(options));}},
-    localStorage:{getItem:key=>prefs.get(key),setItem:(key,value)=>prefs.set(key,value)},
-    async openPopup({windowId}) {
-      opened.push(windowId);
-      if (failOpen) throw Error('No focused window');
-    }
+test('the toolbar always opens the player and needs only offscreen and the existing X script',()=>{
+  assert.equal(manifest.action.default_popup,'reader.html');
+  assert.deepEqual(manifest.permissions,['offscreen']);
+  assert.deepEqual(manifest.optional_permissions || [],[]);
+  assert.deepEqual(manifest.host_permissions || [],[]);
+  assert.deepEqual(manifest.optional_host_permissions || [],[]);
+  assert.deepEqual(manifest.content_scripts,[{
+    matches:['https://x.com/*'],js:['feed.js','speed-keys.js','overlay.js']
+  }]);
+  assert.equal(manifest.background.service_worker,'worker.js');
+  assert.equal(manifest.incognito,'not_allowed');
+});
+
+test('install, upgrade and popup opens need no setup, tab grant or audio document',async()=>{
+  const r=extensionWorker();
+  r.install({reason:'install'});
+  assert.deepEqual(r.popups,[]);
+  r.install({reason:'update',previousVersion:'0.17.2'});
+  assert.deepEqual(r.popups,['reader.html']);
+  for(const type of ['state','state','resume','pause','subtitles','stop']) {
+    assert.equal((await r.send({type,value:true,opening:true})).mode,'idle');
+  }
+  assert.equal(r.documents.length,0);
+  assert.equal(r.lookups.length,0);
+});
+
+test('old clipboard preferences and legacy commands cannot select a post',async()=>{
+  const reads=[];
+  const r=extensionWorker({localStorage:{getItem(key){reads.push(key);return 'onOpen';}}});
+  for (const type of ['toolbar','play','enableAutoFill','pasteOnly','pastePlay','cancelPaste','feed','warm','refresh']) {
+    assert.equal(await r.send({type,value:'987654321',enableOnOpen:true}),undefined);
+  }
+  assert.equal(r.documents.length,0);
+  assert.deepEqual(reads,[]);
+  assert.deepEqual(r.lookups,[]);
+});
+
+test('opening controls during a lookup preserves the active post and requested speed',async()=>{
+  const r=extensionWorker({tabs:{async sendMessage(){return true;}}});
+  await r.send({type:'feed',value:'123456789'},{
+    id:'test',tab:{id:7},frameId:0,documentId:'selected',url:'https://x.com/home'
   });
-  return {...worker,opened,grants,requests,prefs,scripts,reads:()=>reads,
-    async click(value){text=value;worker.toolbarClick(tab);await tick();},
-    async controls(){worker.menuClick({menuItemId:'show-player'},tab);await tick();}};
-}
-
-test('the Show player menu is confined to the extension icon and never reads the clipboard',async()=>{
-  const r=setup();
-  r.install({reason:'install'});
-  assert.deepEqual(r.menus,[{id:'show-player',title:'▶\uFE0E\u2002Show player',contexts:['action']}]);
-  await r.controls();
-  assert.deepEqual(r.opened,[21]);
-  assert.deepEqual(r.popups,['','reader.html','']);
-  assert.equal((await r.send({type:'state',opening:true})).controlsOnly,true);
-  assert.equal(r.reads(),0);
-  assert.deepEqual(r.requests,[]);
-  assert.equal(r.documents.length,0);
-  assert.equal(await r.send({type:'toolbar'}),undefined);
-  assert.equal(r.reads(),0);
-  await r.startup();
-  assert.deepEqual(r.popups,['','reader.html','','']);
-  assert.equal(r.menus.length,1);
-  assert.equal(r.reads(),0);
-});
-
-test('one click silently plays only new IDs and never passes the page or raw link to the player',async()=>{
-  const r=setup();
-  await r.click(first);
-  await r.click('https://mobile.twitter.com/another/status/123456789/photo/2#fragment');
-  await r.click('unrelated notes');
-  await r.controls();
-  assert.equal(r.reads(),3);
-  assert.equal(r.lookups.length,1);
-  assert.equal((await r.send({type:'state'})).id,'123456789');
-  await r.click(second);
-  assert.deepEqual(r.lookups,['https://x.com/i/status/123456789','https://x.com/i/status/999999999']);
-  assert.deepEqual(r.opened,[21]);
-  assert.equal(r.reads(),4);
   assert.equal(r.documents.length,1);
-  const current=await r.send({type:'state'});
-  assert.equal(current.mode,'loading');
-  assert.equal(current.id,'999999999');
-  assert.equal(current.rate,1);
-  assert.equal(current.autoplay,true);
-  assert.equal(current.subtitles,false);
-  assert.doesNotMatch(JSON.stringify(r.commands),/private|Unrelated|handle|fragment/);
-  assert.equal(r.scripts.length,2);
-  for (const options of r.scripts) assert.deepEqual(options,{target:{tabId:7},files:['speed-keys.js']});
-});
-
-test('first click waits for one native permission, then loads without opening a popup',async()=>{
-  const allow=Promise.withResolvers();
-  const r=setup({mode:null,granted:false,allow:allow.promise});
-  r.install({reason:'install'});
-  await r.startup();
-  await r.click(first);
-  await r.click(first);
-  assert.deepEqual(r.requests,[['clipboardRead','scripting']]);
-  assert.equal(r.reads(),0);
-  assert.equal(r.documents.length,0);
-  allow.resolve(true);
-  await tick();
-  assert.equal(r.reads(),1);
+  assert.deepEqual([...r.documents[0].reasons].sort(),['AUDIO_PLAYBACK','BLOBS','LOCAL_STORAGE','WORKERS']);
+  await r.send({type:'speed',speed:1.2});
+  for (let n=0;n<3;n++) {
+    const result=await r.send({type:'state',opening:true,source:{tabId:44},value:'987654321',speed:2});
+    assert.equal(result.mode,'loading');
+    assert.equal(result.id,'123456789');
+    assert.equal(result.rate,1.2);
+    assert.equal(result.feedSource,undefined);
+    assert.deepEqual(r.commands.at(-1),{type:'state'});
+  }
+  assert.equal(await r.send({type:'speed',speed:1.25}),undefined);
+  assert.equal(await r.send({type:'seek',value:Infinity}),undefined);
   assert.deepEqual(r.lookups,['https://x.com/i/status/123456789']);
-  assert.equal(r.prefs.get('readx.clipboardMode'),'onOpen');
-  assert.deepEqual(r.flags,{});
-  assert.deepEqual(r.opened,[]);
-  assert.deepEqual(r.scripts,[{target:{tabId:7},files:['speed-keys.js']}]);
 });
 
-test('first click with no copied link or denied access never opens a surprise player',async()=>{
-  for (const allow of [false,true]) {
-    const r=setup({mode:null,granted:false,allow});
-    r.install({reason:'install'});
-    await r.click('personal notes');
-    assert.deepEqual(r.opened,[]);
-    assert.equal(r.reads(),allow?1:0);
-    assert.deepEqual(r.lookups,[]);
-    assert.deepEqual(r.flags,{});
-    await r.click(first);
-    assert.equal(r.requests.filter(p=>p.includes('clipboardRead')).length,1);
-    assert.equal(r.requests.length,1);
-    assert.equal(r.grants.has('scripting'),allow);
-    assert.equal(r.lookups.length,allow?1:0);
-    assert.deepEqual(r.opened,allow?[]:[21]);
-  }
-});
-
-test('a delayed first approval cannot replace a later manual selection or undo Stop',async()=>{
-  for (const stop of [false,true]) {
-    const allow=Promise.withResolvers();
-    const r=setup({mode:null,granted:false,allow:allow.promise});
-    r.install({reason:'install'});
-    await r.click(first);
-    await r.send({type:'play',value:'11111',fromClipboard:false,autoplay:true});
-    if (stop) await r.send({type:'stop'});
-    allow.resolve(true);
-    await tick();
-    assert.deepEqual(r.lookups,['https://x.com/i/status/11111']);
-    assert.equal(r.reads(),0);
-    assert.equal(r.grants.has('clipboardRead'),false);
-    assert.equal((await r.send({type:'state'})).mode,stop?'idle':'loading');
-  }
-});
-
-test('an upgrade offers speed keys once and never prompts again after revocation',async()=>{
-  const r=setup();
-  r.grants.delete('scripting');
-  r.install({reason:'update',previousVersion:'0.16.7'});
-  await r.click(first);
-  assert.deepEqual(r.requests,[['scripting']]);
-  assert.equal(r.scripts.length,1);
-  r.grants.delete('scripting');
-  await r.click(second);
-  assert.equal(r.requests.length,1);
-  assert.equal(r.scripts.length,1);
-  assert.equal(r.lookups.length,2);
-});
-
-test('upgrades, a legacy grant, manual mode and revoked permission respect earlier choices',async()=>{
-  for (const option of [{granted:false},{mode:'manual'},{mode:'auto'},{mode:null}]) {
-    const r=setup(option);
-    r.install({reason:'update'});
-    await r.click(first);
-    assert.equal(r.reads(),0);
-    assert.deepEqual(r.lookups,[]);
-    assert.deepEqual(r.opened,[21]);
-    assert.equal(r.popups.at(-1),'');
-  }
-});
-
-test('a saved opt-out of automatic playback still prepares the new link and shows Play',async()=>{
-  const r=setup({autoplay:false,subtitles:true});
-  await r.click(first);
-  assert.deepEqual(r.opened,[21]);
-  assert.equal(r.commands.at(-1).captionTabId,7);
-  const state=await r.send({type:'state'});
-  assert.equal(state.autoplay,false);
-  assert.equal(state.subtitles,true);
-  const blocked=setup({allow:false});
-  blocked.grants.delete('scripting');
-  blocked.install({reason:'update',previousVersion:'0.16.7'});
-  await blocked.click(second);
-  assert.equal(blocked.lookups.length,1);
-  assert.equal(blocked.commands.at(-1).captionTabId,undefined);
-  assert.equal(blocked.scripts.length,0);
-});
-
-test('a failed popup open leaves the toolbar ready for the next link',async()=>{
-  const r=setup({failOpen:true});
-  await r.controls();
-  assert.equal(r.popups.at(-1),'');
-  await r.click(first);
-  assert.equal(r.lookups.length,1);
-  assert.equal(r.reads(),1);
-});
-
-test('older Chrome retains a native popup and does not register an unavailable menu action',async()=>{
-  for (const version of [116,126]) {
-    const r=setup({version});
-    assert.equal(r.toolbarClick,undefined);
-    assert.equal(r.menuClick,undefined);
-    assert.deepEqual(r.popups,[]);
-    assert.equal((await r.send({type:'state',opening:true})).controlsOnly,false);
-  }
-});
-
-test('Show player forwards the Home tab ID once without querying other tabs or reading the clipboard',async()=>{
-  const r=setup();
-  const opening={type:'state',opening:true};
-  for (const path of ['/','/?ref=test','/home','/home/','/home?tab=following','/home#test']) {
-    r.menuClick({menuItemId:'show-player'},{...tab,url:'https://x.com'+path});
-    const first=await r.send(opening);
-    assert.equal(first.homeTabId,tab.id);
-    assert.equal((await r.send(opening)).homeTabId,undefined);
-    assert.ok(!JSON.stringify(first).includes('https://'));
-  }
-  for (const url of ['https://x.com/messages','https://x.com/home/extra','https://x.com.example.com/home',
-    'https://example.com/home','http://x.com/home',undefined]) {
-    r.menuClick({menuItemId:'show-player'},{...tab,url});
-    assert.equal((await r.send(opening)).homeTabId,undefined);
-  }
-  r.menuClick({menuItemId:'show-player'},{...tab,url:'https://x.com/home'});
-  r.timers.at(-1).fn();
-  assert.equal((await r.send(opening)).homeTabId,undefined);
-  assert.equal(r.reads(),0);
+test('only the player can request refreshes and controls on the selected document',async()=>{
+  const sent=[];
+  const r=extensionWorker({tabs:{async sendMessage(...args){sent.push(structuredClone(args));return true;}}});
+  const request={type:'speedKeys',tabId:8,documentId:'home'};
+  assert.equal(await r.send(request),undefined);
+  assert.equal(await r.send({...request,documentId:undefined},'player.html'),undefined);
+  assert.equal(await r.send(request,'player.html'),true);
+  assert.deepEqual(sent,[[8,{target:'readx-controls',type:'speedKeys'},{documentId:'home'}]]);
+  assert.equal(await r.send({type:'refresh'},'player.html'),true);
   assert.equal(r.documents.length,0);
-  assert.deepEqual(r.requests,[]);
 });

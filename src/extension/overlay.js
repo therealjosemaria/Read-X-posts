@@ -28,7 +28,4 @@ function readxOverlay() {
     host.remove();
   });
 }
-// X registers these controls at document load. A toolbar injection on other
-// sites runs the same installer directly in Chrome's isolated world.
 if (globalThis.readxControls) globalThis.readxControls.overlay=readxOverlay;
-else readxOverlay();

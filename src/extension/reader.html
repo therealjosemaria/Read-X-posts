@@ -17,24 +17,15 @@
       </svg>Subtitles
     </button>
   </header>
-  <div class="entry">
-    <input id="link" type="search" aria-label="X post link" inputmode="url" placeholder="Paste an X post link" maxlength="8192" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
-    <div id="playActions">
-      <button id="listen" disabled>Play</button>
-      <button id="pasteOptions" title="Paste options" aria-label="Paste options" aria-expanded="false" aria-controls="pasteActions" hidden>
-        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
-      </button>
-      <div id="pasteActions" role="group" aria-label="Clipboard actions" hidden>
-        <button id="pasteOnly">Paste</button>
-        <button id="pastePlay">Paste &amp; Play</button>
-      </div>
-    </div>
-  </div>
-  <p id="autoHint" hidden>Load copied X links now and on each icon click. A new link replaces the current post.</p>
-  <p id="homeHint" role="status" hidden>Refresh X Home to load the speaker buttons. If they’re still missing, check site access for x.com in Chrome.</p>
+  <p id="homeHint" role="status" hidden>On X Home, click the speaker beside Share to listen.</p>
   <div id="caption" dir="auto" hidden></div>
   <div id="status" role="status"></div>
   <div id="transport">
+    <button id="listen" type="button" aria-label="Play" aria-keyshortcuts="Space" hidden>
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+        <path d="M7 4.5 19 12 7 19.5Z"/>
+      </svg>
+    </button>
     <span id="position">0:00</span>
     <progress id="buffer" aria-label="Preparing audio" max="100" hidden></progress>
     <input type="range" id="progress" aria-label="Playback position" min="0" max="1000" value="0" disabled>
@@ -43,10 +34,10 @@
   </div>
   <footer>
     <div id="speedChoices" role="group" aria-label="Playback speed">
-      <button value="1" aria-pressed="true">1.00×</button>
-      <button value="1.25" aria-pressed="false">1.25×</button>
-      <button value="1.5" aria-pressed="false">1.50×</button>
-      <button value="2" aria-pressed="false">2.00×</button>
+      <button value="1" aria-pressed="true">1×</button>
+      <button value="1.2" aria-pressed="false">1.2×</button>
+      <button value="1.5" aria-pressed="false">1.5×</button>
+      <button value="2" aria-pressed="false">2×</button>
     </div>
     <div class="help">
       <button id="help" type="button" aria-label="Control shortcuts and settings" aria-expanded="false" aria-controls="shortcuts" aria-describedby="shortcutList">
@@ -70,10 +61,6 @@
           <label><input type="radio" name="theme" value="light">Light</label>
           <label><input type="radio" name="theme" value="dark">Dark</label>
         </div>
-        <label id="autoFillRow" class="switchRow" hidden>
-          <span>Load copied X links on click</span>
-          <input id="autoFill" type="checkbox" role="switch">
-        </label>
         <label id="autoplayRow" class="switchRow">
           <span>Play when ready</span>
           <input id="autoplay" type="checkbox" role="switch" checked>
@@ -82,8 +69,6 @@
     </div>
   </footer>
 </main>
-<script src="post-link.js"></script>
-<script src="clipboard.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

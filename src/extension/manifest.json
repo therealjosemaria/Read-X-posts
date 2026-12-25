@@ -1,13 +1,12 @@
 {
   "manifest_version": 3,
   "name": "Read X posts",
-  "version": "0.17.2",
+  "version": "0.18.0",
   "minimum_chrome_version": "116",
   "cross_origin_opener_policy": {"value": "same-origin"},
   "cross_origin_embedder_policy": {"value": "require-corp"},
-  "description": "Listen to a public post from X Home with one click, or use a copied link. Speech runs on your device.",
-  "permissions": ["offscreen", "activeTab", "contextMenus", "storage"],
-  "optional_permissions": ["clipboardRead", "scripting"],
+  "description": "Click the speaker on an X Home post to hear it aloud. Open the toolbar player for speed, seeking and subtitles.",
+  "permissions": ["offscreen"],
   "content_scripts": [{
     "matches": ["https://x.com/*"],
     "js": ["feed.js", "speed-keys.js", "overlay.js"]
