@@ -23,7 +23,8 @@ class ToolbarCanvas {
     this.layers.push({fill:this.fillStyle,alpha:this.globalAlpha,x,y,width,height});
   }
   fillText(text,x,y,maxWidth) {
-    this.layers.push({text,x,y,maxWidth,align:this.textAlign,fill:this.fillStyle,alpha:this.globalAlpha});
+    this.layers.push({text,x,y,maxWidth,align:this.textAlign,baseline:this.textBaseline||'alphabetic',
+      font:this.font,fill:this.fillStyle,alpha:this.globalAlpha});
   }
   getImageData() {return {...this};}
 }

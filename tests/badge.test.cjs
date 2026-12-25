@@ -7,7 +7,7 @@ const source=fs.readFileSync(require.resolve('../src/extension/worker.js'),'utf8
 const manifest=require('../src/extension/manifest.json');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
-async function setup(initial,{unavailable=false}={}) {
+async function setup(initial,{unavailable=false,noCanvas=false}={}) {
   let listener,state=initial,callback,created=0,now=0,nextId=1;
   const intervals=new Map();
   const loads=[],badge=[],titles=[],commands=[],icons=[],backgrounds=[],foregrounds=[],turns=[];
@@ -61,6 +61,7 @@ async function setup(initial,{unavailable=false}={}) {
   };
   vm.runInNewContext(source,{
     chrome,...require('./ring-canvas.cjs')({loads,unavailable,turns}),
+    ...(noCanvas?{OffscreenCanvas:undefined}:{}),
     performance:{now:()=>now},clearTimeout:()=>{callback=null;},
     setInterval(fn,ms) {
       assert.ok(ms===32 || ms===80);
@@ -93,11 +94,37 @@ async function setup(initial,{unavailable=false}={}) {
   };
 }
 
-// During playback the speed is part of the background bitmap. The centered
-// clock occupies the other half of the face at every supported scale.
-function timer(r,text,rate=1,preparing=false) {
+function centeredText(label,text,color) {
+  assert.equal(label.text,text);
+  assert.equal(label.fill,color);
+  assert.equal(label.alpha,1);
+  assert.equal(label.align,'center');
+  assert.equal(label.x,8);
+  assert.ok(label.maxWidth>=15 && label.maxWidth<=16);
+  assert.match(label.font,/bold|[7-9]00/);
+  assert.ok(Number(label.font.match(/([\d.]+)px/)[1])>8.6);
+}
+
+// The preparation estimate uses the entire face, including at 1x density.
+function estimate(r,text) {
   assert.equal(r.badge.at(-1),'');
-  const colors=preparing?['#ffb400','#181204']:['#000000','#ffffff'];
+  assert.match(r.titles.at(-1),/^Read X posts · Preparing · \d+:\d\d left$/);
+  for (const size of [16,24,32,48]) {
+    const {layers,scaleBy}=r.icons.at(-1)[size];
+    assert.deepEqual(scaleBy,[size/16,size/16]);
+    assert.equal(layers.length,2);
+    assert.deepEqual(layers[0],{fill:'#ffb400',alpha:1,x:0,y:0,width:16,height:16});
+    const label=layers[1];
+    centeredText(label,text,'#181204');
+    if (label.baseline==='middle') assert.ok(Math.abs(label.y-8)<=1);
+    else assert.ok(label.baseline==='alphabetic' && label.y>=10 && label.y<=13);
+  }
+}
+
+// Only the playing and paused faces include a speed bitmap.
+function timer(r,text,rate=1) {
+  assert.equal(r.badge.at(-1),'');
+  assert.ok(r.titles.at(-1).endsWith(' · '+rate+'×'));
   for (const size of [16,24,32,48]) {
     const {layers,width,height,scaleBy}=r.icons.at(-1)[size];
     assert.equal(width,size);
@@ -105,42 +132,27 @@ function timer(r,text,rate=1,preparing=false) {
     assert.deepEqual(scaleBy,[size/16,size/16]);
     assert.deepEqual(layers[0],{image:'icons/'+rate+'x-'+size+'.png',x:0,y:0});
     const [,panel,...digits]=layers;
-    assert.equal(panel.fill,colors[0]);
-    assert.equal(panel.alpha,1);
-    assert.ok(panel.y>=7,'timer must leave room for the speed');
-    assert.equal(panel.x,0);
-    assert.equal(panel.width,16);
-    assert.equal(panel.y+panel.height,16);
-    assert.ok(digits.length);
-    for (const digit of digits) {
-      assert.equal(digit.fill,colors[1]);
-      assert.equal(digit.alpha,1);
-      assert.ok(digit.y>=panel.y && digit.y+(digit.height||0)<=panel.y+panel.height);
-      const width=digit.width??digit.maxWidth;
-      const left=digit.x-(digit.align==='center'?width/2:digit.align==='right'?width:0);
-      assert.ok(left>=panel.x && left+width<=panel.x+panel.width);
-    }
+    assert.deepEqual(panel,{fill:'#000000',alpha:1,x:0,y:7,width:16,height:9});
     if (size===16) {
-      assert.ok(digits.length>1);
-      assert.ok(digits.every(digit=>digit.width===1 && digit.height===1));
+      assert.ok(digits.every(d=>d.width===1 && d.height===1 && d.fill==='#ffffff' && d.alpha===1));
+      assert.ok(digits.every(d=>Number.isInteger(d.x) && d.x>=0 && d.x<16));
+      assert.deepEqual([...new Set(digits.map(d=>d.y))].sort((a,b)=>a-b),[8,9,10,11,12,13,14]);
     } else {
-      assert.equal(digits[0].text,text);
-      assert.equal(digits[0].align,'center');
-      assert.equal(digits[0].x,8);
-      assert.ok(digits[0].maxWidth>0);
+      assert.equal(digits.length,1);
+      centeredText(digits[0],text,'#ffffff');
+      assert.ok(digits[0].y>=8 && digits[0].y<=16);
     }
   }
 }
 
-function ready(r,rate=1) {
+function ready(r) {
   assert.equal(r.badge.at(-1),'');
+  assert.equal(r.titles.at(-1),'Read X posts · Ready to play');
   for (const size of [16,24,32,48]) {
     const {layers}=r.icons.at(-1)[size];
-    assert.deepEqual(layers[0],{image:'icons/'+rate+'x-'+size+'.png',x:0,y:0});
-    const triangle=layers.at(-1);
-    assert.equal(triangle.points.length,3);
-    assert.ok(triangle.points.every(([x,y])=>x>0 && x<16 && y>=8 && y<=16));
-    assert.equal(triangle.fill,'#ffffff');
+    assert.equal(layers.length,2);
+    assert.deepEqual(layers[0],{fill:'#000000',alpha:1,x:0,y:0,width:16,height:16});
+    assert.deepEqual(layers[1],{fill:'#ffffff',alpha:1,points:[[4.5,2.5],[13,8],[4.5,13.5]]});
   }
 }
 
@@ -151,7 +163,7 @@ test('the toolbar turns down to the ring, right to preparation, left to playback
   assert.equal(r.spinning(),true);
   r.frame();
   await r.poll({mode:'buffering',remaining:16});
-  timer(r,'16s',1,true);
+  estimate(r,'16s');
   assert.equal(r.spinning(),false);
   await r.poll({mode:'playing',duration:16,position:0});
   timer(r,'16s');
@@ -215,13 +227,13 @@ test('a fast post supersedes unfinished turns without reviving the ring or the e
   assert.equal(r.turns.at(-1).from[16].layers[0].image,'icons/16.png');
   assert.equal(r.turns.at(-1).to[16].strokeStyle,'#1d9bf0');
   await r.update({mode:'buffering',remaining:1});
-  const estimate=r.interval(32);
+  const staleEstimate=r.interval(32);
   r.turn();
-  assert.equal(r.turns.at(-1).to[16].layers[1].fill,'#ffb400');
+  assert.equal(r.turns.at(-1).to[16].layers[0].fill,'#ffb400');
   await r.poll({mode:'playing',duration:5,position:0});
   const calls=r.icons.length;
   spin();
-  estimate();
+  staleEstimate();
   await tick();
   assert.equal(r.icons.length,calls);
   assert.equal(r.spinning(),false);
@@ -231,7 +243,7 @@ test('a fast post supersedes unfinished turns without reviving the ring or the e
 
 test('short and long timer labels stay centered below the speed',async()=>{
   const r=await setup({mode:'buffering',remaining:9});
-  timer(r,'9s',1,true);
+  estimate(r,'9s');
   for (const [duration,text] of [[29,'29s'],[89,'1:29'],[59940,'999m'],[60000,'17h']]) {
     await r.poll({mode:'playing',position:0,duration});
     timer(r,text);
@@ -286,15 +298,14 @@ test('toolbar follows the player estimate without a popup and clears when ready'
   for(const [remaining,text] of [[null,''],[720,'12m'],[600,'10m'],[599,'9:59'],
     [76,'1:16'],[75,'1:15'],[60,'1:00'],[59,'59s'],[1,'1s'],[0,''],[4,'4s']]){
     await r.poll({mode:'buffering',remaining,id:'123456789',caption:'Private content'});
-    if (text) timer(r,text,1,true);
+    if (text) estimate(r,text);
     else assert.equal(r.spinning(),true);
-    if (remaining===76) assert.equal(r.titles.at(-1),'Read X posts · Preparing · 1:16 left · 1×');
+    if (remaining===76) assert.equal(r.titles.at(-1),'Read X posts · Preparing · 1:16 left');
   }
   assert.ok(r.badge.every(value=>value===''));
   assert.doesNotMatch(r.titles.join(' '),/123456789|Private content/);
   await r.poll({mode:'ready',remaining:0});
   assert.equal(r.badge.at(-1),'');
-  assert.equal(r.titles.at(-1),'Read X posts · Ready to play · 1×');
   ready(r);
   assert.equal(r.polling(),false);
   assert.equal(r.commands.filter(c=>c==='feed').length,1);
@@ -302,7 +313,7 @@ test('toolbar follows the player estimate without a popup and clears when ready'
 
 test('worker restart restores the badge and cancellation stops all timer reads',async()=>{
   const r=await setup({mode:'buffering',remaining:27});
-  timer(r,'27s',1,true);
+  estimate(r,'27s');
   assert.equal(r.turns.length,0);
   assert.equal((await r.send('stop')).mode,'idle');
   assert.equal(r.badge.at(-1),'');
@@ -318,10 +329,46 @@ test('the ready triangle and playback clock share a face even when speed changes
   ready(r);
   assert.equal(r.polling(),false);
   await r.send('speed',1.2);
-  ready(r,1.2);
+  ready(r);
   await r.send('resume');
   timer(r,'34s',1.2);
   assert.equal(r.turns.length,0);
+});
+
+test('speed stays hidden through loading, preparation and ready until playback starts',async()=>{
+  const r=await setup({mode:'loading',rate:2});
+  assert.doesNotMatch(r.titles.at(-1),/×/);
+  await r.poll({mode:'buffering',remaining:23,rate:2});
+  estimate(r,'23s');
+  await r.send('speed',1.5);
+  estimate(r,'23s');
+  await r.poll({mode:'ready',duration:18,position:0,rate:1.5});
+  ready(r);
+  assert.deepEqual(r.loads,[]);
+  assert.equal(r.polling(),false);
+  const frames=r.turns.length;
+  await r.send('resume');
+  timer(r,'12s',1.5);
+  await r.send('pause');
+  timer(r,'12s',1.5);
+  assert.equal(r.turns.length,frames);
+  assert.equal(r.polling(),false);
+});
+
+test('a native preparation fallback clears its badge when audio is ready and never shows a speed',async()=>{
+  const r=await setup({mode:'buffering',remaining:19,rate:2},{noCanvas:true});
+  assert.equal(r.badge.at(-1),'19s');
+  assert.equal(r.backgrounds.at(-1),'#ffb400');
+  assert.equal(r.foregrounds.at(-1),'#181204');
+  assert.deepEqual(r.icons.at(-1),manifest.action.default_icon);
+  assert.equal(r.titles.at(-1),'Read X posts · Preparing · 0:19 left');
+  await r.poll({mode:'ready',rate:2});
+  assert.equal(r.badge.at(-1),'');
+  assert.equal(r.titles.at(-1),'Read X posts · Ready to play');
+  assert.deepEqual(r.icons.at(-1),manifest.action.default_icon);
+  assert.equal(r.polling(),false);
+  assert.equal(r.spinning(),false);
+  assert.equal(r.interval(32),undefined);
 });
 
 test('an unavailable duration, errors and a closed player clear the badge without creating a player',async()=>{
@@ -336,9 +383,9 @@ test('an unavailable duration, errors and a closed player clear the badge withou
   }
 });
 
-test('identical seconds switch from amber to black and white on playback and ignore the old estimate',async()=>{
+test('identical seconds switch from amber to a white clock beneath the blue speed on playback and ignore the old estimate',async()=>{
   const r=await setup({mode:'buffering',remaining:42});
-  timer(r,'42s',1,true);
+  estimate(r,'42s');
   const playing={mode:'playing',position:38,duration:80,rate:1,remaining:0,id:'123456789',caption:'Private content'};
   await r.poll(playing);
   timer(r,'42s');
@@ -411,9 +458,9 @@ test('a single spinner rotates without additional player reads and stops as soon
     assert.equal(image.layers.length,2);
     assert.deepEqual(image.layers[0],{fill:'#000000',alpha:1,x:0,y:0,width:16,height:16});
     assert.equal(image.layers.at(-1).stroke,'#1d9bf0');
-    assert.equal(image.layers.at(-1).lineWidth,1.7);
+    assert.equal(image.layers.at(-1).lineWidth,2.6);
     assert.deepEqual(image.scaleBy,[size/16,size/16]);
-    assert.deepEqual(image.arcArgs.slice(0,3),[8,8,5.8]);
+    assert.deepEqual(image.arcArgs.slice(0,3),[8,8,5.9]);
     assert.ok(image.arcArgs[4]>Math.PI && image.arcArgs[4]<Math.PI*2);
     assert.equal(image.strokeStyle,'#1d9bf0');
     assert.equal(image.lineCap,'round');
@@ -428,12 +475,12 @@ test('a single spinner rotates without additional player reads and stops as soon
   assert.equal(r.badge.at(-1),'');
   await r.poll({mode:'buffering',remaining:10.5,rate:1.2});
   assert.equal(r.spinning(),false);
-  timer(r,'11s',1.2,true);
+  estimate(r,'11s');
   const calls=r.icons.length;
   await r.poll({mode:'buffering',remaining:10.1,rate:1.2});
   assert.equal(r.icons.length,calls);
   await r.poll({mode:'buffering',remaining:10,rate:1.2});
-  timer(r,'10s',1.2,true);
+  estimate(r,'10s');
   await r.poll({mode:'buffering',remaining:0,rate:1.2});
   assert.equal(r.spinning(),true);
   await r.send('stop');
@@ -473,6 +520,7 @@ test('the ring needs no images and each speed and logo bitmap is decoded once',a
   assert.deepEqual(r.loads,[]);
   await r.poll({mode:'buffering',remaining:16,rate:1});
   await r.poll({mode:'buffering',remaining:15,rate:1});
+  assert.deepEqual(r.loads,[]);
   await r.poll({mode:'playing',duration:12,position:0,rate:1});
   await r.send('speed',2);
   await r.send('speed',1);

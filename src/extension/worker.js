@@ -86,37 +86,54 @@ function renderFace(images,draw) {
   return imageData;
 }
 
+// At standard density, bitmap digits avoid fractional strokes. Give
+// short labels wider digits and keep a narrower set for minute clocks.
 const clockDigits={
-  0:[7,5,5,5,7],1:[2,6,2,2,7],2:[7,1,7,4,7],3:[7,1,7,1,7],4:[5,5,7,1,1],
-  5:[7,4,7,1,7],6:[7,4,7,5,7],7:[7,1,2,2,2],8:[7,5,7,5,7],9:[7,5,7,1,7],
-  ':':[0,1,0,1,0],s:[0,3,4,2,6],m:[0,0,7,7,5],h:[4,4,7,5,5]
+  0:[7,5,5,5,5,5,7],1:[2,6,2,2,2,2,7],2:[7,1,1,7,4,4,7],3:[7,1,1,7,1,1,7],4:[5,5,5,7,1,1,1],
+  5:[7,4,4,7,1,1,7],6:[7,4,4,7,5,5,7],7:[7,1,1,2,2,4,4],8:[7,5,5,7,5,5,7],9:[7,5,5,7,1,1,7],
+  ':':[0,1,0,0,1,0,0],m:[0,0,7,7,5,5,5],h:[4,4,7,5,5,5,5]
+};
+const wideDigits={
+  0:[6,9,9,9,9,9,6],1:[2,6,2,2,2,2,7],2:[6,9,1,2,4,8,15],3:[14,1,1,6,1,1,14],4:[2,6,10,10,15,2,2],
+  5:[15,8,8,14,1,1,14],6:[7,8,8,14,9,9,6],7:[15,1,2,2,4,4,4],8:[6,9,9,6,9,9,6],9:[6,9,9,7,1,1,14],
+  s:[0,0,7,8,6,1,14],m:[0,0,15,13,13,9,9],h:[8,8,14,9,9,9,9]
 };
 function drawClock(ctx,size,{text,colors}) {
   if (!text) {
+    ctx.fillStyle=monochrome.background;
+    ctx.fillRect(0,0,16,16);
     ctx.fillStyle=monochrome.foreground;
     ctx.beginPath();
-    ctx.moveTo(6,9);
-    ctx.lineTo(11,12);
-    ctx.lineTo(6,15);
+    ctx.moveTo(4.5,2.5);
+    ctx.lineTo(13,8);
+    ctx.lineTo(4.5,13.5);
     ctx.closePath();
     ctx.fill();
     return;
   }
+  const preparing=colors===amber;
   ctx.fillStyle=colors.background;
-  ctx.fillRect(0,8,16,8);
+  ctx.fillRect(0,preparing?0:7,16,preparing?16:9);
   ctx.fillStyle=colors.foreground;
-  if (size!==16) {
-    ctx.font='bold 8.6px Arial, sans-serif';
+  if (preparing || size!==16) {
+    // Limit the width independently of the height so seconds and longer
+    // minute labels stay inside the same square without shrinking short times.
+    const estimateHeight=text.length<=2 ? 14 : text.length===3 ? 13 : 11;
+    const height=preparing ? estimateHeight : 11.2;
+    ctx.font='bold '+height+'px Arial, sans-serif';
     ctx.textAlign='center';
-    ctx.fillText(text,8,15,14.8);
+    ctx.fillText(text,8,preparing?8+height*.345:15.5,15.35);
     return;
   }
-  const width=text.length*4-1-(text.includes(':')?2:0);
+  const wide=text.length<=3;
+  const digits=wide?wideDigits:clockDigits;
+  const cols=wide?4:3;
+  const width=text.length*(cols+1)-1-(text.includes(':')?cols-1:0);
   let x=Math.floor((16-width)/2);
   for (const ch of text) {
-    const columns=ch===':'?1:3;
-    clockDigits[ch].forEach((bits,y)=>{
-      for (let i=0;i<columns;i++) if (bits & (1<<i)) ctx.fillRect(x+columns-1-i,9+y,1,1);
+    const columns=ch===':'?1:cols;
+    digits[ch].forEach((bits,y)=>{
+      for (let i=0;i<columns;i++) if (bits & (1<<i)) ctx.fillRect(x+columns-1-i,8+y,1,1);
     });
     x+=columns+1;
   }
@@ -128,11 +145,11 @@ function ringFrame(index) {
     const start=index*Math.PI/6;
     ctx.fillStyle=monochrome.background;
     ctx.fillRect(0,0,16,16);
-    ctx.lineWidth=1.7;
+    ctx.lineWidth=2.6;
     ctx.strokeStyle='#1d9bf0';
     ctx.lineCap='round';
     ctx.beginPath();
-    ctx.arc(8,8,5.8,start,start+Math.PI*1.55);
+    ctx.arc(8,8,5.9,start,start+Math.PI*1.55);
     ctx.stroke();
   });
 }
@@ -154,7 +171,8 @@ async function showFace(kind,rate,badge) {
   if (changing) stopEffects();
   const rotate=previous && changing && badge.colors!==red;
   const pixels=kind==='ring' ? ringFrame(0) :
-    rate ? renderFace(await loadArtwork(rate),(ctx,size)=>drawClock(ctx,size,badge)) : null;
+    kind==='idle' ? null : renderFace(rate ? await loadArtwork(rate) : null,
+      (ctx,size)=>drawClock(ctx,size,badge));
   if (rotate && previous.kind==='idle') previous.pixels=renderFace(await loadArtwork());
   face={kind,pixels};
   if (rotate && kind==='idle') face.pixels=renderFace(await loadArtwork());
@@ -191,7 +209,7 @@ let pending=Promise.resolve(),timer,lastBadge;
 async function updateBadge(state) {
   const badge=badgeFor(state);
   const {colors,spin}=badge;
-  const rate=badge!==clearBadge && colors!==red && !spin ?
+  const rate=colors===monochrome ?
     (rates.includes(state.rate) ? state.rate : 1) : undefined;
   const title=badge.title+(rate ? ' · '+rate+'×' : '');
   clearTimeout(timer);
@@ -199,7 +217,7 @@ async function updateBadge(state) {
     timer=setTimeout(()=>enqueue({type:'state'}),1000);
   }
   if (title===lastBadge?.title) return;
-  const kind=spin?'ring':colors===amber?'estimate':rate?'playback':'idle';
+  const kind=spin?'ring':colors===amber?'estimate':(rate || state.mode==='ready')?'playback':'idle';
   let nativeText=colors===red ? '!' : '';
   try {
     if (kind!==face?.kind || rate!==lastBadge?.rate || badge.text!==lastBadge?.text) {

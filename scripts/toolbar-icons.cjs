@@ -9,35 +9,39 @@ function logoSvg(mark,width) {
     'M'+(Number(x)+(Number(x)<64 ? -4 : 4))+' ') : mark;
 }
 
-// The speed occupies the top half of a full, opaque clock face. The
-// service worker adds the live countdown or play symbol in the other half.
+// Match the loading ring. White is reserved for the larger countdown.
+const speedBlue='#1d9bf0';
+
+// Only a timed playback face has a speed. Reserve the larger lower
+// row for time and keep fractional speeds distinct in the smaller row.
 function speedSvg(rate,size) {
   const decimal=rate.includes('.');
-  const transform=size===16 ? 'translate('+(decimal?2:4)+' 0)' :
-    'translate('+(decimal?1.25:3.1)+' .15) scale(1.1)';
+  const transform=decimal ? 'translate(.97 -.05) scale(1.145 1.02)' :
+    rate==='1' ? 'translate(1.8 -.05) scale(1.32 1.02)' : 'translate(2.27 -.05) scale(1.3 1.02)';
+  const label=size===16 ? pixelLabel(rate) : '<g transform="'+transform+'">'+vectorLabel(rate)+'</g>';
   return '<svg xmlns="http://www.w3.org/2000/svg" width="'+size+'" height="'+size+'" viewBox="0 0 16 16">'+
-    '<rect width="16" height="16" fill="black"/><g transform="'+transform+'">'+
-    (size===16 ? pixelLabel(rate) : vectorLabel(rate))+'</g></svg>';
+    '<rect width="16" height="16" fill="black"/>'+label+'</svg>';
 }
 
-// At 1x, align the strokes and decimal point to individual device pixels.
+// Integer coordinates keep the point, diagonal strokes and gap above
+// the clock sharp even on a standard-density toolbar.
 function pixelLabel(rate) {
-  const glyphs={'1':[2,6,2,2,2],'2':[7,1,7,4,7],'5':[7,4,7,1,7],'x':[0,0,5,2,5]};
   let path='';
-  function letter(ch,x) {
-    glyphs[ch].forEach((bits,y)=>{
-      for (let i=0;i<3;i++) if (bits & (1<<i)) path+='M'+(x+2-i)+' '+(y+1)+'h1v1h-1z';
+  function letter(x,width,rows) {
+    rows.forEach((bits,y)=>{
+      for (let i=0;i<width;i++) if (bits & (1<<i)) path+='M'+(x+width-1-i)+' '+(y+1)+'h1v1h-1z';
     });
   }
   if (rate.includes('.')) {
-    path='M1 1h1v4H1zM2 5h1v1H2z';
-    letter(rate[2],4);
-    letter('x',8);
+    letter(1,2,[1,3,1,1,1,1]);
+    path+='M4 6h1v1H4z';
+    letter(6,4,rate==='1.2'?[6,9,1,2,4,15]:[15,8,14,1,1,14]);
+    letter(11,4,[0,9,9,6,9,9]);
   } else {
-    letter(rate,1);
-    letter('x',5);
+    letter(2,5,rate==='1'?[4,12,4,4,4,14]:[14,17,1,6,8,31]);
+    letter(9,5,[0,17,10,4,10,17]);
   }
-  return '<path d="'+path+'" fill="white"/>';
+  return '<path d="'+path+'" fill="'+speedBlue+'"/>';
 }
 
 // Draw the larger sizes with vector strokes and a distinct round point.
@@ -51,10 +55,10 @@ function vectorLabel(rate) {
   };
   const digit=(ch,x,sx=1)=>'<path transform="translate('+x+' 0) scale('+sx+' 1)" d="'+digits[ch]+'"/>';
   const text=rate.includes('.') ?
-    digit('1',.92)+'<circle cx="3.5" cy="5.91" r=".6" fill="white" stroke="none"/>'+
+    digit('1',.78)+'<circle cx="3.5" cy="5.91" r=".6" fill="'+speedBlue+'" stroke="none"/>'+
       digit(rate[2],4.95,.87)+digit('x',8.95) :
     digit(rate,rate==='1'?1.55:.96)+digit('x',5.45);
-  return '<g fill="none" stroke="white" stroke-width="1.07" stroke-linejoin="round" stroke-linecap="round">'+text+'</g>';
+  return '<g fill="none" stroke="'+speedBlue+'" stroke-width="1.13" stroke-linejoin="round" stroke-linecap="round">'+text+'</g>';
 }
 
 module.exports={logoSvg,speedSvg};

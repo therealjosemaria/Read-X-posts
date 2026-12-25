@@ -1,4 +1,4 @@
-# Read X posts 0.19.0
+# Read X posts 0.19.1
 
 For an unpacked installation, open chrome://extensions, enable Developer mode and choose **Load unpacked**. Select this folder containing manifest.json. To update an existing copy, replace its files and click **Reload** on the Read X posts card.
 
@@ -10,7 +10,9 @@ For an unpacked installation, open chrome://extensions, enable Developer mode an
 
 The player lets you drag the progress bar, change speed, pause, resume, replay, cancel preparation or stop. **?** opens shortcuts, theme and **Play when ready**. Turn off automatic playback to wait for Play after preparation.
 
-Pin the extension to follow playback. The toolbar logo turns down to reveal a spinning blue ring. When an estimate is available, the cube turns right to show the preparation time in amber. It turns left for playback, with your speed above the time left in black and white. The clock adjusts to your speed and freezes on pause. Hover for the full time. If automatic playback is off, a play symbol means the audio is ready. Stopping or finishing turns the cube up to the original logo.
+Pin the extension to follow playback. The toolbar cube turns down to a thick blue loading ring. Once an estimate is available, it turns right and the preparation time fills the amber face. If automatic playback is off, a play symbol appears when the audio is ready.
+
+When playback starts, the cube turns left. Your speed appears in blue above a larger white countdown showing how much listening time remains. The clock adjusts to your speed and freezes on pause. Hover for the full time. Stopping or finishing turns the cube up to the original logo.
 
 | Shortcut | Action |
 | --- | --- |
