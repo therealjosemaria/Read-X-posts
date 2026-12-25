@@ -37,6 +37,7 @@ async function setup(t,{sendToTab,url,state={mode:'idle'},storage=new Map()}={})
   w.eval(src('app.js'));
   await tick();
   return {w,doc,calls,commands,connections,requests,queries,reads:()=>reads,
+    setState(next){state=next;},
     mediaEvent(mode){state={...state,mode};notify('refresh');},
     disconnected:()=>disconnected,get port(){return port;},button:doc.getElementById('listen')};
 }
@@ -56,6 +57,11 @@ test('toolbar always opens the controls without touching the clipboard or changi
     assert.equal(p.reads(),0);
     assert.deepEqual(p.requests,[]);
     assert.equal(p.button.hidden,['idle','loading','buffering','error'].includes(mode));
+    const hint=p.doc.querySelector('#shortcuts #homeHint');
+    assert.equal(hint.closest('[hidden]'),p.doc.getElementById('shortcuts'));
+    p.doc.getElementById('help').click();
+    assert.equal(hint.closest('[hidden]'),null);
+    assert.deepEqual(p.calls,['state']);
     if (mode!=='idle') assert.deepEqual(p.queries,[]);
   }
 });
@@ -86,7 +92,8 @@ test('reopening during preparation restores progress and Cancel stops it',async 
   assert.equal(cancel.hidden,false);
   assert.equal(cancel.textContent,'Cancel');
   await cancel.onclick();
-  assert.equal(p.doc.getElementById('homeHint').hidden,false);
+  assert.equal(p.doc.getElementById('status').textContent,'');
+  assert.equal(p.doc.getElementById('shortcuts').hidden,true);
   assert.deepEqual(p.calls,['state','stop']);
   assert.equal(p.disconnected(),1);
 });
@@ -209,11 +216,15 @@ test('popup C leaves typing, copy commands and held keys alone',async t=>{
 test('shortcut help opens on hover or focus, pins on click and dismisses without playing',async t=>{
   const p=await setup(t);
   const help=p.doc.getElementById('help'),panel=p.doc.getElementById('shortcuts');
+  const hint=panel.querySelector('#homeHint');
   assert.equal(help.closest('header'),null);
   assert.ok(help.closest('footer'));
+  assert.equal(help.getAttribute('aria-describedby'),'homeHint shortcutList');
   const check=open=>{
     assert.equal(panel.hidden,!open);
     assert.equal(help.getAttribute('aria-expanded'),String(open));
+    assert.equal(hint.closest('[hidden]'),open ? null : panel);
+    assert.equal(p.doc.getElementById('status').textContent,'');
   };
   check(false);
   help.parentElement.dispatchEvent(new p.w.MouseEvent('mouseenter'));
@@ -450,11 +461,11 @@ test('a translation error stays visible until cleared without replaying the post
   assert.deepEqual(p.calls,['state']);
   await stop.onclick();
   assert.equal(status.textContent,'');
-  assert.equal(p.doc.getElementById('homeHint').hidden,false);
+  assert.equal(p.doc.getElementById('shortcuts').hidden,true);
   assert.deepEqual(p.calls,['state','stop']);
 });
 
-test('Stop clears the timeline and inline caption, leaving the idle guide',async t=>{
+test('Stop clears the timeline and inline caption without showing the speaker guide',async t=>{
   const p=await setup(t,{state:{mode:'paused',id:'555',duration:24,position:3,subtitles:true,caption:'A phrase'}});
   const line=p.doc.getElementById('caption');
   assert.equal(line.hidden,false);
@@ -465,13 +476,25 @@ test('Stop clears the timeline and inline caption, leaving the idle guide',async
   assert.equal(line.hidden,true);
   assert.equal(line.textContent,'');
   assert.equal(p.button.hidden,true);
+  assert.equal(p.doc.getElementById('status').textContent,'');
+  assert.equal(p.doc.getElementById('homeHint').closest('[hidden]'),p.doc.getElementById('shortcuts'));
   assert.deepEqual(p.calls,['state','stop']);
   assert.deepEqual(p.queries,[]);
 });
 
-test('the idle hint uses the same accessible speaker as the X Home control',async t=>{
-  const {doc}=await setup(t);
-  const hint=doc.getElementById('homeHint');
+test('Help shows one accessible guide with the same speaker as the X Home control',async t=>{
+  const {doc,w}=await setup(t);
+  const style=doc.createElement('style');
+  style.textContent=src('reader.css');
+  doc.head.append(style);
+  assert.equal(doc.querySelectorAll('#homeHint').length,1);
+  assert.equal(doc.body.textContent.match(/On a post, click/g)?.length,1);
+  const hint=doc.querySelector('#shortcuts #homeHint');
+  assert.equal(hint.hidden,false);
+  doc.getElementById('help').focus();
+  assert.equal(hint.closest('[hidden]'),null);
+  assert.notEqual(w.getComputedStyle(hint).opacity,'0');
+  assert.notEqual(w.getComputedStyle(hint).display,'none');
   const icon=hint.querySelector('svg[role="img"][aria-label="the speaker"]');
   assert.ok(icon);
   assert.equal(icon.previousSibling.textContent,'On a post, click ');
@@ -481,14 +504,14 @@ test('the idle hint uses the same accessible speaker as the X Home control',asyn
   assert.ok(feed.includes(icon.querySelector('path').getAttribute('d')));
 });
 
-test('only confirmed X Home receives a refresh warning, even when Chrome withholds the active address',async t=>{
+test('idle status stays empty except for missing speakers or a confirmed X Home refresh warning',async t=>{
   for (const [url,response,expected,probed] of [
-    ['https://x.com/home',true,/^On a post, click\s+to listen\.$/,true],
+    ['https://x.com/home',true,/^$/,true],
     ['https://x.com/home','no-speakers',/No supported posts/,true],
     ['https://x.com/?timeline',null,/Refresh X Home/,true],
-    ['https://x.com/messages',null,/^On a post, click\s+to listen\.$/,false],
-    ['https://example.org/',null,/^On a post, click\s+to listen\.$/,false],
-    [undefined,null,/^On a post, click\s+to listen\.$/,true],
+    ['https://x.com/messages',null,/^$/,false],
+    ['https://example.org/',null,/^$/,false],
+    [undefined,null,/^$/,true],
     [undefined,'no-speakers',/No supported posts/,true]
   ]) {
     const probes=[];
@@ -497,13 +520,41 @@ test('only confirmed X Home receives a refresh warning, even when Chrome withhol
       if (!response) throw Error('Receiving end does not exist.');
       return response;
     }});
-    const hint=p.doc.getElementById('homeHint');
-    assert.equal(hint.hidden,false);
-    assert.match(hint.textContent,expected);
-    assert.equal(!!hint.querySelector("svg"),hint.textContent.startsWith("On a post,"));
+    const status=p.doc.getElementById('status');
+    assert.match(status.textContent,expected);
+    const hint=p.doc.querySelector('#shortcuts #homeHint');
+    assert.equal(hint.closest('[hidden]'),p.doc.getElementById('shortcuts'));
+    p.doc.getElementById('help').click();
+    assert.match(hint.textContent,/^On a post, click\s+to listen\.$/);
+    assert.ok(hint.querySelector('svg[aria-label="the speaker"]'));
+    assert.match(status.textContent,expected);
     assert.deepEqual(probes,probed?[[42,{target:'readx-home'},{frameId:0}]]:[]);
     assert.deepEqual(p.queries,[{active:true,currentWindow:true}]);
     assert.deepEqual(p.requests,[]);
     assert.deepEqual(p.calls,['state']);
+  }
+});
+
+test('a late Home check cannot overwrite a newer player status or reappear after Stop',async t=>{
+  for (const [mode,missing,expected] of [
+    ['loading',true,'Loading post…'],
+    ['playing',false,''],
+    ['error',true,'No English translation available for this post.'],
+    ['stopped',false,'']
+  ]) {
+    const probe=Promise.withResolvers();
+    const p=await setup(t,{url:'https://x.com/home',sendToTab:()=>probe.promise});
+    // A new post can be selected on the page while the popup awaits the Home reply.
+    p.setState({mode:mode==='stopped'?'playing':mode,id:'555',error:mode==='error'?expected:undefined});
+    await p.doc.getElementById('subtitles').onclick();
+    if (mode==='stopped') await p.doc.getElementById('stop').onclick();
+    const status=p.doc.getElementById('status');
+    assert.equal(status.textContent,expected);
+    if (missing) probe.reject(Error('Receiving end does not exist.'));
+    else probe.resolve('no-speakers');
+    await tick();
+    assert.equal(status.textContent,expected);
+    assert.equal(status.dataset.error,String(mode==='error'));
+    assert.equal(p.doc.getElementById('shortcuts').hidden,true);
   }
 });

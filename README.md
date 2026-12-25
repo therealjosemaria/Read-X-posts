@@ -9,7 +9,7 @@ This free extension includes the open Kokoro speech model and Michael, its Ameri
   <img src="docs/playback.png" width="49%" alt="Keyboard shortcuts, theme and automatic playback settings">
 </p>
 
-**Version 0.19.3** · [Build from source](#build-from-source) · [Privacy policy](PRIVACY.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+**Version 0.19.4** · [Build from source](#build-from-source) · [Privacy policy](PRIVACY.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## Listen on X Home
 
@@ -17,7 +17,7 @@ This free extension includes the open Kokoro speech model and Michael, its Ameri
 2. Click the speaker. The post starts playing as soon as its audio is ready. Click it again to pause, resume or replay. Click another post’s speaker to switch. Each new post starts at 1×.
 3. Click **Read X posts** in the toolbar to see the controls. Opening the player leaves the current post, speed and position alone. The extension no longer accepts pasted links or reads your clipboard.
 
-The player lets you drag the progress bar, change speed, pause, resume, replay, cancel preparation or stop. **?** opens shortcuts, theme and **Play when ready**. Turn off automatic playback to wait for Play after preparation.
+The player lets you drag the progress bar, change speed, pause, resume, replay, cancel preparation or stop. Hover over or click **?** for the speaker hint, shortcuts, theme and **Play when ready**. Turn off automatic playback to wait for Play after preparation.
 
 Pin the extension to follow playback. The [toolbar cube](docs/cube.gif) turns to a white loading ring on black. The preparation estimate appears in black on white. If automatic playback is off, a play symbol appears when the audio is ready.
 

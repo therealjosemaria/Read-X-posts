@@ -1,4 +1,4 @@
-# Read X posts 0.19.3
+# Read X posts 0.19.4
 
 For an unpacked installation, open chrome://extensions, enable Developer mode and choose **Load unpacked**. Select this folder containing manifest.json. To update an existing copy, replace its files and click **Reload** on the Read X posts card.
 
@@ -8,7 +8,7 @@ For an unpacked installation, open chrome://extensions, enable Developer mode an
 2. Click the speaker. The post starts playing as soon as its audio is ready. Click it again to pause, resume or replay. Click another post’s speaker to switch. Each new post starts at 1×.
 3. Click **Read X posts** in the toolbar to see the controls. Opening the player leaves the current post, speed and position alone. The extension no longer accepts pasted links or reads your clipboard.
 
-The player lets you drag the progress bar, change speed, pause, resume, replay, cancel preparation or stop. **?** opens shortcuts, theme and **Play when ready**. Turn off automatic playback to wait for Play after preparation.
+The player lets you drag the progress bar, change speed, pause, resume, replay, cancel preparation or stop. Hover over or click **?** for the speaker hint, shortcuts, theme and **Play when ready**. Turn off automatic playback to wait for Play after preparation.
 
 Pin the extension to follow playback. The toolbar cube turns to a white loading ring on black. The preparation estimate appears in black on white. If automatic playback is off, a play symbol appears when the audio is ready.
 

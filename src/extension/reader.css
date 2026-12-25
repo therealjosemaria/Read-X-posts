@@ -37,24 +37,24 @@ footer{margin-top:10px;gap:13px}
 #help{display:grid;place-items:center;width:34px;padding:0;color:var(--muted)}
 #help:hover,#help[aria-expanded=true]{background:#1d9bf01a;color:var(--accent)}
 /* Keep the controls in place without showing cropped text around the panel. */
-main:has(#shortcuts:not([hidden])) :is(header,#caption,#status,#homeHint,#transport,#speedChoices){opacity:0;pointer-events:none}
-#shortcuts{position:absolute;z-index:2;bottom:-15px;right:calc(100% + 13px);width:310px;padding:9px 14px;border-radius:16px;border:1px solid var(--line);box-shadow:var(--shadow);background:var(--panel)}
+main:has(#shortcuts:not([hidden])) :is(header,#caption,#status,#transport,#speedChoices){opacity:0;pointer-events:none}
+#shortcuts{position:absolute;z-index:2;bottom:-15px;right:calc(100% + 13px);width:310px;padding:7px 14px;border-radius:16px;border:1px solid var(--line);box-shadow:var(--shadow);background:var(--panel)}
 #shortcuts::before{content:"";position:absolute;inset:auto -15px 8px auto;width:15px;height:40px}
-#shortcutHeading{font-size:15px;font-weight:750;line-height:20px;letter-spacing:-.25px;margin:0 0 3px}
+#shortcutHeading{font-size:15px;font-weight:750;line-height:20px;letter-spacing:-.25px;margin:0 0 1px}
+#homeHint{margin:0 0 5px;font-size:13px;line-height:18px;color:var(--muted)}
+#homeHint svg{vertical-align:-4px;margin:0 2px;color:var(--ink)}
 #shortcutList{margin:0;display:grid;gap:2px;font-size:13px}
 #shortcutList div,#shortcutList dd{display:flex;align-items:center}
 #shortcutList div{justify-content:space-between}
 #shortcutList dd{margin:0;gap:5px;color:var(--muted)}
-kbd{display:inline-block;text-align:center;min-width:23px;padding:0 6px;border-radius:6px;border:1px solid var(--line);background:var(--soft);color:var(--ink);font:inherit;font-size:12px;font-weight:600;line-height:18px}
+kbd{display:inline-block;text-align:center;min-width:23px;padding:0 6px;border-radius:6px;border:1px solid var(--line);background:var(--soft);color:var(--ink);font:inherit;font-size:12px;font-weight:600;line-height:16px}
 kbd[aria-label]{font-size:15px}
 #listen{display:grid;place-items:center;flex:none;width:34px;padding:0;background:var(--ink);color:var(--bg)}
 #listen:hover{opacity:.85}
-#homeHint{margin:12px 0 0;font-size:13px;color:var(--muted)}
-#homeHint svg{vertical-align:middle;margin:0 2px;color:var(--ink)}
 #caption{margin-top:12px;border-left:3px solid var(--focus);padding:6px 10px;font-size:16px;font-weight:400;line-height:1.45;overflow-wrap:anywhere;user-select:text}
 #transport,#status{margin-top:13px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
 #status[data-error=true]{margin-top:8px;color:var(--error)}
-.switchRow{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:29px;margin-top:3px;font-size:13px;cursor:pointer}
+.switchRow{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:24px;margin-top:2px;font-size:13px;cursor:pointer}
 .switchRow input{position:relative;flex:none;appearance:none;width:42px;height:22px;border-radius:999px;background:var(--muted);margin:0;padding:3px;cursor:pointer}
 .switchRow input::before{content:"";display:block;width:16px;height:16px;border-radius:50%;background:var(--bg)}
 /* Draw the power symbols in the open half of the track. */
@@ -81,7 +81,7 @@ kbd[aria-label]{font-size:15px}
 
 #theme{display:flex;align-items:center;gap:2px;border-top:1px solid var(--line);margin-top:4px;padding-top:3px;font-size:13px}
 #theme span{margin-right:auto;font-weight:700}
-#theme label{position:relative;padding:5px 10px;border-radius:999px;color:var(--muted);font-weight:600;cursor:pointer}
+#theme label{position:relative;padding:4px 10px;border-radius:999px;color:var(--muted);font-weight:600;cursor:pointer}
 #theme label:hover{background:var(--soft)}
 #theme label:has(:checked){background:var(--ink);color:var(--bg)}
 #theme label:has(:focus-visible){outline:2px solid var(--focus);outline-offset:1px}

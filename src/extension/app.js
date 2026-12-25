@@ -3,13 +3,15 @@
   const extension=location.protocol==='chrome-extension:';
   const el=id=>document.getElementById(id);
   const button=el('listen'),stop=el('stop'),status=el('status'),bar=el('progress');
-  const hint=el('homeHint'),speeds=[...el('speedChoices').children];
+  const speeds=[...el('speedChoices').children];
   const labels={ready:'Play',playing:'Pause',paused:'Resume',done:'Replay'};
   const clock=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
   let state={mode:'idle'},rate=1,dragging=false,serial=0,poll,popupPort;
   const help=el('help'), panel=el('shortcuts'), area=help.parentElement;
   const theme=el('theme'),autoplay=el('autoplay'),subtitleButton=el('subtitles');
   const hosted=extension ? null : window.readxHosted({send,message,current:()=>state,speed:()=>rate});
+  if (extension) help.setAttribute('aria-describedby','homeHint shortcutList');
+  else el('homeHint').hidden=true;
 
   try {autoplay.checked=localStorage.getItem('readx.autoplay')!=='false';} catch {}
   autoplay.onchange=()=>{
@@ -100,7 +102,6 @@
     const {mode,error,duration,position=0,remaining}=state;
     showSubtitles(next);
     hosted?.update();
-    hint.hidden=!extension || mode!=='idle';
     if (state.rate) selectRate(state.rate);
     const preparing=mode==='loading' || mode==='buffering';
     if (preparing && typeof state.autoplay==='boolean') autoplay.checked=state.autoplay;
@@ -234,6 +235,8 @@
   // A tab open before installation may need a refresh. Only suggest one
   // when Chrome explicitly identifies the tab as X Home.
   async function checkHome() {
+    // A slow tab response must not replace a newer player status.
+    const key=serial;
     let home=false;
     try {
       const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
@@ -241,9 +244,9 @@
       home=/^https:\/\/x\.com\/(?:home\/?)?(?:[?#]|$)/.test(tab.url);
       if (tab.url && !home) return;
       const result=await chrome.tabs.sendMessage(tab.id,{target:'readx-home'},{frameId:0});
-      if (result==='no-speakers') hint.textContent='No supported posts found yet. Scroll to another post on X Home.';
+      if (key===serial && result==='no-speakers') message('No supported posts found yet. Scroll to another post on X Home.');
     } catch {
-      if (home) hint.textContent='Refresh X Home to load the speaker buttons. If they’re still missing, check site access for x.com in Chrome.';
+      if (key===serial && home) message('Refresh X Home to load the speaker buttons. If they’re still missing, check site access for x.com in Chrome.');
     }
   }
   async function start() {

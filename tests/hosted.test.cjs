@@ -19,6 +19,20 @@ function reader(t,readText) {
   w.eval(src('app.js'));
   return {w,calls};
 }
+test('hosted Help keeps shortcuts available without the X page speaker guide',async t=>{
+  const {w,calls}=reader(t,async()=>'https://x.com/example/status/123456');
+  const help=w.document.getElementById('help'),panel=w.document.getElementById('shortcuts');
+  const hint=panel.querySelector('#homeHint');
+  help.focus();
+  assert.equal(panel.hidden,false);
+  assert.equal(hint.hidden,true);
+  assert.equal(help.getAttribute('aria-describedby'),'shortcutList');
+  assert.equal(panel.querySelector('#shortcutList').closest('[hidden]'),null);
+  assert.deepEqual(calls.map(c=>c.type),['state']);
+  await w.lookup.onclick();
+  assert.equal(hint.hidden,true);
+  assert.deepEqual(calls.map(c=>c.type),['state','play']);
+});
 test('hosted Paste reads only on request, strips tracking and waits for Play',async t=>{
   let reads=0;
   const {w,calls}=reader(t,async()=>{reads++;return 'https://x.com/example/status/123456?s=secret';});
