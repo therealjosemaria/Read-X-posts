@@ -3,6 +3,7 @@
 const readxPlayer=(()=>{
   const sampleRate=24000;
   const rates=[1,1.25,1.5,2];
+  const skipSeconds=15;
   let autoplay=true,trackDuration=0;
   let mode='idle',id='',rate=1,error='',request,worker,media;
   let total=0,completed=0,due=0,backend='',gpuFailed=false,watchdog;
@@ -26,6 +27,12 @@ const readxPlayer=(()=>{
     releaseSpeedKeys();
     speedTab=tabId;
     chrome.runtime.sendMessage({target:'readx',command:{type:'speedKeys',tabId}}).catch(()=>{});
+  }
+  function enableSeeking() {
+    // The page can connect before synthesis finishes or after a resume.
+    if (media && mode!=='done') {
+      try {speedPort?.postMessage('seekable');} catch {}
+    }
   }
 
   // Anchor every passage to its actual sample offset. Within a long passage,
@@ -88,15 +95,22 @@ const readxPlayer=(()=>{
         if (speedPort || speedTab===undefined || port.sender.tab?.id!==speedTab ||
             port.sender.frameId!==0) return port.disconnect();
         speedPort=port;
-        port.onMessage.addListener(step=>{
-          if (port!==speedPort || (step!==1 && step!==-1)) return;
-          const next=rates[rates.indexOf(rate)+step];
-          if (!next) return;
-          dispatch({type:'speed',speed:next});
+        port.onMessage.addListener(action=>{
+          if (port!==speedPort) return;
+          if (action==='backward' || action==='forward') {
+            if (!media) return;
+            dispatch({type:'skip',value:action});
+          } else {
+            if (action!==1 && action!==-1) return;
+            const next=rates[rates.indexOf(rate)+action];
+            if (!next) return;
+            dispatch({type:'speed',speed:next});
+          }
           refreshBadge();
         });
         port.onDisconnect.addListener(()=>{if (speedPort===port) speedPort=null;});
         port.postMessage('enable');
+        enableSeeking();
       } else if (port.name==='readx-caption') {
         if (!subtitles || !overlayRequested || port.sender.tab?.id!==captionTab || overlay) return port.disconnect();
         overlay=port;
@@ -273,6 +287,7 @@ const readxPlayer=(()=>{
         audio.src=URL.createObjectURL(blob);
         if (autoplay) resume();
         else {mode='ready';refreshBadge();}
+        enableSeeking();
         updateOverlay();
       } catch {
         fail('Could not assemble the audio. Please retry.');
@@ -383,10 +398,17 @@ const readxPlayer=(()=>{
     if (media) {
       if (type==='pause') {media.pause();mode='paused';}
       if (type==='resume') resume();
-      if (type==='seek' && Number.isFinite(value) && duration>0) {
-        const fraction=Math.max(0,Math.min(1,value));
-        media.currentTime=duration*fraction;
-        if (fraction===1) {media.pause();mode='done';releaseSpeedKeys();}
+      // Read the media clock for every press so consecutive jumps accumulate
+      // even when the popup hasn't repainted since the previous press.
+      let target;
+      if (type==='seek' && Number.isFinite(value)) target=duration*value;
+      if (type==='skip' && (previousId===undefined || previousId===id)) {
+        if (value==='backward') target=media.currentTime-skipSeconds;
+        if (value==='forward') target=media.currentTime+skipSeconds;
+      }
+      if (Number.isFinite(target) && duration>0) {
+        media.currentTime=Math.max(0,Math.min(duration,target));
+        if (target>=duration) {media.pause();mode='done';releaseSpeedKeys();}
         else if (mode==='done') mode='paused';
       }
     }

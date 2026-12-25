@@ -17,7 +17,7 @@ function page(top=true) {
     const port={
       onMessage:{addListener(fn){port.receive=fn;}},
       onDisconnect:{addListener(fn){port.drop=fn;}},
-      postMessage(step){sent.push(step);},
+      postMessage(action){sent.push(action);},
       disconnect(){port.closed=true;}
     };
     ports.push(port);
@@ -56,32 +56,65 @@ test('only the acknowledged top-frame port handles speed steps, even after dupli
   assert.deepEqual(r.sent,[1,-1,1,-1]);
 });
 
+test('only a seekable track captures unmodified left and right arrows, independently of speed',()=>{
+  const r=page();
+  const arrow=key=>r.press(key,{shiftKey:false});
+  r.port.receive('seekable');
+  assert.equal(r.listeners().length,0);
+  r.port.receive('enable');
+  assert.equal(arrow('ArrowLeft'),false);
+  assert.equal(arrow('ArrowRight'),false);
+  assert.ok(r.press('>'));
+  r.port.receive('seekable');
+  assert.ok(arrow('ArrowLeft'));
+  assert.ok(arrow('ArrowRight'));
+  assert.ok(r.press('<'));
+  r.port.drop();
+  assert.equal(arrow('ArrowRight'),false);
+  const next=r.inject();
+  next.receive('enable');
+  assert.equal(arrow('ArrowLeft'),false);
+  next.receive('seekable');
+  assert.ok(arrow('ArrowLeft'));
+  assert.deepEqual(r.sent,[1,'backward','forward',-1,'backward']);
+});
+
 test('other keys, modified shortcuts, composition, repeats and synthetic events pass through',()=>{
   const r=page();
   r.port.receive('enable');
-  for (const key of [' ','F8','ArrowRight','a','Process','Dead','?']) {
+  r.port.receive('seekable');
+  for (const key of [' ','F8','ArrowUp','ArrowDown','a','Process','Dead','?']) {
     for (const shiftKey of [true,false]) assert.equal(r.press(key,{shiftKey}),false);
   }
-  for (const options of [{shiftKey:false},{ctrlKey:true},{metaKey:true},{altKey:true},
+  assert.equal(r.press('>',{shiftKey:false}),false);
+  for (const key of ['ArrowLeft','ArrowRight']) assert.equal(r.press(key,{shiftKey:true}),false);
+  for (const options of [{ctrlKey:true},{metaKey:true},{altKey:true},
     {getModifierState:key=>key==='AltGraph'},{isTrusted:false},{defaultPrevented:true},
-    {isComposing:true},{keyCode:229},{repeat:true}]) assert.equal(r.press('>',options),false);
+    {isComposing:true},{keyCode:229},{repeat:true}]) {
+    assert.equal(r.press('>',options),false);
+    for (const key of ['ArrowLeft','ArrowRight']) assert.equal(r.press(key,{shiftKey:false,...options}),false);
+  }
   assert.equal(r.press('.',{code:'NumpadDecimal'}),false);
   assert.equal(r.press('?',{code:'Comma'}),false);
   assert.deepEqual(r.sent,[]);
 });
 
-test('speed changes leave typing alone throughout the composed path and in design mode',t=>{
+test('speed and seek shortcuts leave typing alone throughout the composed path and in design mode',t=>{
   const r=page();
   r.port.receive('enable');
+  r.port.receive('seekable');
   const dom=new JSDOM('<input><textarea></textarea><select></select><div contenteditable></div>'+
     '<div role="textbox"></div><div role="SEARCHBOX"></div><div role="combobox"></div>');
   t.after(()=>dom.window.close());
   const {body}=dom.window.document;
   for (const field of [...body.children,{isContentEditable:true}]) {
-    assert.equal(r.press('<',{composedPath:()=>[{},field,body,r.document,r.window]}),false);
+    const composedPath=()=>[{},field,body,r.document,r.window];
+    assert.equal(r.press('<',{composedPath}),false);
+    assert.equal(r.press('ArrowLeft',{shiftKey:false,composedPath}),false);
   }
   r.document.designMode='on';
   assert.equal(r.press('>'),false);
+  assert.equal(r.press('ArrowRight',{shiftKey:false}),false);
   assert.deepEqual(r.sent,[]);
 });
 

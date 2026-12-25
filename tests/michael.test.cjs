@@ -127,6 +127,98 @@ test('only the selected top frame changes playback speed one step at a time, inc
   assert.equal(r.keys().closed,true);
 });
 
+test('page arrows become available with audio, jump by 15 seconds and update captions and the badge',async()=>{
+  const r=captionPlayer();
+  r.dispatch({type:'play',value:'123456789',speedTabId:42,speed:2,captionTabId:42});
+  const keys=r.keys();
+  assert.deepEqual(keys.lines,['enable']);
+  keys.receive('forward');
+  await r.prepare();
+  assert.deepEqual(keys.lines,['enable','seekable']);
+  const page=r.page();
+  assert.deepEqual(page.lines,['First line.']);
+  assert.equal(r.state().position,0);
+  const badgeUpdates=()=>r.messages.filter(m=>m.command.type==='state').length;
+  const before=badgeUpdates();
+  keys.receive('forward');
+  keys.receive('forward');
+  assert.equal(r.state().position,30);
+  assert.equal(r.state().mode,'playing');
+  assert.equal(r.media[0].playbackRate,2);
+  assert.equal(page.lines.at(-1),'Second line.');
+  assert.equal(badgeUpdates(),before+2);
+  r.dispatch({type:'pause'});
+  keys.receive('backward');
+  assert.equal(r.state().position,15);
+  keys.receive('backward');
+  keys.receive('backward');
+  assert.equal(r.state().position,0);
+  assert.equal(page.lines.at(-1),'First line.');
+  assert.equal(r.state().mode,'paused');
+  assert.equal(r.media[0].paused,true);
+  assert.equal(r.plays.length,1);
+  assert.equal(r.requests.length,1);
+});
+
+test('relative jumps use the live fractional media clock and stop at the exact end without wrapping',async()=>{
+  for (const length of [8.125,15,90.75]) {
+    const r=captionPlayer();
+    r.dispatch({type:'play',value:'123456789',speedTabId:42});
+    await r.prepare();
+    const keys=r.keys();
+    assert.deepEqual(keys.lines,['enable','seekable']);
+    const [audio]=r.media;
+    audio.duration=length;
+    if (length>30) {
+      audio.currentTime=37.75;
+      keys.receive('backward');
+      keys.receive('backward');
+      assert.equal(audio.currentTime,7.75);
+      keys.receive('backward');
+      assert.equal(audio.currentTime,0);
+      audio.currentTime=length-1.25;
+    }
+    keys.receive('forward');
+    assert.equal(audio.currentTime,length);
+    assert.equal(audio.paused,true);
+    assert.equal(r.state().mode,'done');
+    assert.equal(r.state().caption,'');
+    assert.equal(keys.closed,true);
+    keys.receive('backward');
+    assert.equal(audio.currentTime,length);
+    assert.equal(r.dispatch({type:'resume',speedTabId:42}).position,0);
+    assert.deepEqual(r.keys().lines,['enable','seekable']);
+    assert.equal(r.workers.length,1);
+  }
+});
+
+test('the player skips without starting ready audio, changing tracks or honoring a stale popup',async()=>{
+  const r=setup();
+  const skip=(value,previousId='123456789')=>r.dispatch({type:'skip',value,previousId});
+  assert.equal(skip('forward').mode,'idle');
+  r.dispatch({type:'play',value:'123456789',autoplay:false});
+  await tick();
+  const [job]=r.workers;
+  job.send({total:100,backend:'wasm'});
+  assert.equal(skip('forward').mode,'buffering');
+  job.finish(100);
+  assert.equal(skip('forward').position,15);
+  assert.equal(skip('forward').position,30);
+  assert.equal(skip('backward').position,15);
+  assert.equal(skip('forward','999999999').position,15);
+  for (const value of [15,-1,null,'up','down',{}]) assert.equal(skip(value).position,15);
+  assert.equal(r.state().mode,'ready');
+  assert.equal(r.plays.length,0);
+  r.dispatch({type:'resume'});
+  r.dispatch({type:'pause'});
+  r.media[0].currentTime=84;
+  assert.equal(skip('forward').mode,'done');
+  assert.equal(skip('forward').position,90);
+  assert.equal(skip('backward').position,75);
+  assert.equal(r.state().mode,'paused');
+  assert.equal(r.plays.length,1);
+});
+
 test('speed shortcuts disconnect on replacement, resume in another tab and end of playback',async()=>{
   const r=captionPlayer();
   r.dispatch({type:'play',value:'123456789',speedTabId:42});

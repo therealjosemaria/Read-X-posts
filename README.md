@@ -7,13 +7,15 @@ Listen to a public X post in Chrome. Copy a link and click the toolbar icon to l
   <img src="docs/playback.png" width="49%" alt="Dark theme with playback in progress at 1.5 times normal speed">
 </p>
 
-**Version 0.16.8** · [Build the extension](#build-from-source) to try it in Chrome. The build includes the model, voice and US English pronunciation data. [Third-party notices](THIRD_PARTY_NOTICES.md) cover the packaged components.
+**Version 0.16.9** · [Build the extension](#build-from-source) to try it in Chrome. The build includes the model, voice and US English pronunciation data. [Third-party notices](THIRD_PARTY_NOTICES.md) cover the packaged components.
 
 **Copy a public X post link and left-click the icon.** On a fresh install in Chrome 127 or later, allow Chrome’s clipboard request to start listening without opening the player. If you decline, you can still paste manually. The amber countdown shows preparation time and the blue countdown shows listening time left.
 
 **Click again to pause or resume.** This works with the same post number, an empty clipboard or unrelated text. It keeps your position and speed. During preparation, another click leaves the same post loading. Click with a different public X link to replace the current post immediately, even while preparing. The new post starts at 1×. A video link selects the accompanying post text. The reader does not play or transcribe the video.
 
-**Press Shift + > to speed up or Shift + < to slow down.** Each press moves one step through 1×, 1.25×, 1.5× and 2×. These shortcuts work in the player and on the regular webpage where you start or resume a post. Keep that page focused. Typing fields, other tabs and browser pages such as chrome://extensions keep their own keys. Space controls playback only inside the player. Your computer’s media key can control playback when Chrome routes it to the reader.
+**Press ← to go back 15 seconds or → to skip ahead 15 seconds.** Two presses move 30 seconds, even at 2×. Each press moves along the audio timeline and keeps a paused post paused. Rewinding stops at the beginning. Skipping to the end finishes the post. Up and Down have no playback action.
+
+**Press Shift + > to speed up or Shift + < to slow down.** Each press moves one step through 1×, 1.25×, 1.5× and 2×. The speed and skip shortcuts work in the player and on the regular webpage where you start or resume a post. Keep that page focused. Typing fields, other tabs and browser pages such as chrome://extensions keep their own keys. Space controls playback only inside the player. Your computer’s media key can control playback when Chrome routes it to the reader.
 
 [**Right-click the icon → ▶︎ Show player**](docs/show-player.png) for pause, speed, seeking, subtitles, manual paste and settings. Opening these controls never checks the clipboard or changes posts. Click outside to dismiss them. A red **!** on the icon means the post could not be read. Open the player for the explanation and retry.
 
@@ -29,7 +31,7 @@ When you start a new post, FxTwitter receives the post number and sees your IP a
 
 FxTwitter can use X’s translation or another translation service, so wording may differ from **Show translation** on X. Very short or mixed-language posts can be hard to identify. A translated caption cannot stand in for an entire attached article. The reader can still read English articles.
 
-**Why does Chrome say “read and change your data”?** Chrome gives the extension temporary access to the current tab through `activeTab`. With optional `scripting` access, the reader can recognize the two speed shortcuts on that page and display floating subtitles if you enable them. It sends only a speed step to the local player, never logs keys, and doesn’t read page text, edit your forms or change your X account. The speed shortcuts disconnect when you stop or finish a post, replace it or leave the page. The player controls work even when Chrome blocks scripts on the page.
+**Why does Chrome say “read and change your data”?** Chrome gives the extension temporary access to the current tab through `activeTab`. With optional `scripting` access, the reader can recognize the speed and skip shortcuts on that page and display floating subtitles if you enable them. It sends only a speed change or skip direction to the local player, never logs keys, and doesn’t read page text, edit your forms or change your X account. The shortcuts disconnect when you stop or finish a post, replace it or leave the page. The player controls work even when Chrome blocks scripts on the page.
 
 The `storage` permission lets Chrome remember a pending first click after installation or upgrade. The reader clears this setup marker after use. It contains no links, clipboard contents or listening history.
 

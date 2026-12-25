@@ -333,6 +333,7 @@
     edited=true;
     const number=PostLink.id(field.value);
     if (number) field.value=link(number);
+    if (number && document.activeElement===field) button.focus();
     if (number && number===state.id) {
       if (state.mode==='playing') return send('pause');
       if (state.mode==='loading'||state.mode==='buffering') return send('stop');
@@ -384,7 +385,18 @@
   }
   speeds.forEach(item=>item.onclick=()=>changeSpeed(item));
   window.addEventListener('keydown',e=>{
-    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    // A range input would otherwise seek by a tiny native step on Up or Down.
+    if (e.target===bar && (e.key==='ArrowUp' || e.key==='ArrowDown')) {
+      e.preventDefault();
+      return;
+    }
+    if (!e.shiftKey && (e.key==='ArrowLeft' || e.key==='ArrowRight')) {
+      if (bar.disabled || dragging || waitingForPaste || e.target===field || e.target.name==='theme') return;
+      e.preventDefault();
+      if (!e.repeat) send('skip',e.key==='ArrowLeft'?'backward':'forward',{previousId:state.id});
+      return;
+    }
     if (!e.shiftKey && (e.key===' ' || e.code==='Space')) {
       if (e.target.name==='theme' || e.target===autoplay || e.target===autoFill || e.target===options || choices.contains(document.activeElement)) return;
       // Suppress scrolling and the focused control's native Space click.
@@ -433,7 +445,13 @@
     await send('state',undefined,{opening:true});
     if (edited) return;
     if (state.pasteId) return fillOnly(state.pasteId);
-    if (state.id) {field.value=link(state.id);showAction();}
+    if (state.id) {
+      field.value=link(state.id);
+      showAction();
+      // Give an existing track keyboard controls immediately. Clicking the
+      // link field still lets the user navigate and edit it normally.
+      if (state.mode!=='error' && document.activeElement===field) button.focus();
+    }
     await loadCopiedLink();
   }
   start();

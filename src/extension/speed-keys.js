@@ -7,27 +7,35 @@
   const {signal}=scope;
   const fields='input,textarea,select,[contenteditable]:not([contenteditable="false" i]),'+
     '[role~="textbox" i],[role~="searchbox" i],[role~="combobox" i]';
+  let enabled=false,seekable=false;
 
   function adjust(event) {
-    if (!event.isTrusted || event.defaultPrevented || event.repeat || !event.shiftKey ||
+    if (!event.isTrusted || event.defaultPrevented || event.repeat ||
         event.ctrlKey || event.metaKey || event.altKey || event.getModifierState('AltGraph') ||
         event.isComposing || event.keyCode===229) return;
-    let step;
-    if (event.key==='>' || (event.key==='.' && event.code==='Period')) step=1;
-    else if (event.key==='<' || (event.key===',' && event.code==='Comma')) step=-1;
+    let action;
+    if (event.shiftKey) {
+      if (event.key==='>' || (event.key==='.' && event.code==='Period')) action=1;
+      else if (event.key==='<' || (event.key===',' && event.code==='Comma')) action=-1;
+      else return;
+    } else if (seekable && event.key==='ArrowLeft') action='backward';
+    else if (seekable && event.key==='ArrowRight') action='forward';
     else return;
     if (document.designMode==='on' ||
         event.composedPath().some(node=>node.isContentEditable || node.matches?.(fields))) return;
     try {
       if (!chrome.runtime?.id) return scope.abort();
-      port.postMessage(step);
+      port.postMessage(action);
     } catch {return scope.abort();} // The extension was reloaded or removed.
     event.preventDefault();
     event.stopImmediatePropagation();
   }
 
   port.onMessage.addListener(message=>{
-    if (message==='enable') window.addEventListener('keydown',adjust,{capture:true,signal});
+    if (message==='enable' && !enabled) {
+      enabled=true;
+      window.addEventListener('keydown',adjust,{capture:true,signal});
+    } else if (message==='seekable' && enabled) seekable=true;
   });
   port.onDisconnect.addListener(()=>scope.abort());
   window.addEventListener('pagehide',()=>{

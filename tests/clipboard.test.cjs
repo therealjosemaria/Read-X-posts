@@ -197,8 +197,8 @@ test('shortcut help opens on hover or focus, pins on click and dismisses without
   check(false);
   help.onpointermove({movementX:1,movementY:0});
   check(true);
-  assert.deepEqual([...panel.querySelectorAll('dt')].map(x=>x.textContent),['Play or pause','Slower','Faster']);
-  assert.deepEqual([...panel.querySelectorAll('kbd')].map(x=>x.textContent),['Space','Shift','<','Shift','>']);
+  assert.deepEqual([...panel.querySelectorAll('dt')].map(x=>x.textContent),['Play or pause','Skip 15 seconds','Slower','Faster']);
+  assert.deepEqual([...panel.querySelectorAll('kbd')].map(x=>x.textContent),['Space','←','→','Shift','<','Shift','>']);
   help.parentElement.dispatchEvent(new p.w.MouseEvent('mouseleave'));
   check(false);
   help.focus();
@@ -266,6 +266,47 @@ test('prepared audio displays a seekable timeline with current and total time',a
   assert.equal(doc.querySelector('#position').textContent,'1:30');
   bar.dispatchEvent(new w.Event('change'));
   assert.equal(calls.at(-1),'seek');
+});
+
+function arrow(p,target,key,options={}) {
+  return target.dispatchEvent(new p.w.KeyboardEvent('keydown',{key,bubbles:true,cancelable:true,...options}));
+}
+test('the open player accepts consecutive horizontal arrows immediately and leaves Up and Down unassigned',async t=>{
+  const p=await setup(t,{state:{controlsOnly:true,mode:'paused',id:'555',duration:90,position:40}});
+  const button=p.doc.activeElement,bar=p.doc.getElementById('progress');
+  assert.equal(button.id,'listen');
+  for (const key of ['ArrowLeft','ArrowLeft','ArrowRight']) assert.equal(arrow(p,button,key),false);
+  assert.equal(arrow(p,button,'ArrowRight',{repeat:true}),false);
+  for (const key of ['ArrowUp','ArrowDown']) {
+    assert.equal(arrow(p,button,key),true);
+    // Prevent the browser's default range step from seeking via a vertical arrow.
+    assert.equal(arrow(p,bar,key),false);
+  }
+  assert.equal(arrow(p,bar,'ArrowRight'),false);
+  await tick();
+  assert.deepEqual(p.calls,['state','skip','skip','skip','skip']);
+  assert.deepEqual(p.commands.slice(1).map(c=>c.value),['backward','backward','forward','forward']);
+  assert.ok(p.commands.slice(1).every(c=>c.previousId==='555'));
+  assert.equal(p.reads(),0);
+});
+
+test('popup arrows respect link editing, settings, modifier keys and unprepared audio',async t=>{
+  const p=await setup(t,{state:{controlsOnly:true,mode:'playing',id:'555',duration:90,position:20}});
+  const button=p.doc.getElementById('listen');
+  for (const key of ['ArrowLeft','ArrowRight']) {
+    for (const opt of ['ctrlKey','metaKey','altKey','shiftKey','isComposing']) {
+      assert.equal(arrow(p,button,key,{[opt]:true}),true);
+    }
+    p.field.focus();
+    assert.equal(arrow(p,p.field,key),true);
+    assert.equal(arrow(p,p.doc.querySelector('[name=theme]'),key),true);
+  }
+  assert.deepEqual(p.calls,['state']);
+  for (const mode of ['idle','loading','buffering','error']) {
+    const q=await setup(t,{state:{controlsOnly:true,mode,id:'555'}});
+    assert.equal(arrow(q,q.doc.activeElement,'ArrowRight'),true);
+    assert.deepEqual(q.calls,['state']);
+  }
 });
 
 test('theme choices stay local and never trigger playback',async t=>{
@@ -826,7 +867,7 @@ test('no scripting grant or restricted page still allows audio and inline subtit
   assert.equal((await r.send({type:'state'})).mode,'loading');
 });
 
-test('with subtitles off, Paste & Play installs only the speed shortcuts',async t=>{
+test('with subtitles off, Paste & Play installs only the playback shortcuts',async t=>{
   const p=await setup(t,{storage:new Map([['readx.subtitles','false']])});
   await p.doc.getElementById('listen').onclick();
   assert.deepEqual(p.requests,[['clipboardRead','scripting']]);
