@@ -13,7 +13,7 @@ async function setup(t,{clipboard=()=>link,popup=true,state={mode:'idle'},storag
   t.after(()=>w.close());
   const calls=[],commands=[],queries=[],injections=[];
   const requests=[],removed=[],grants=new Set(allow && storage instanceof Map && ['onOpen','auto'].includes(storage.get('readx.clipboardMode'))?['clipboardRead']:[]);
-  let reads=0,background;
+  let reads=0,background,notify;
   function readClipboard(){reads++;return clipboard(w);}
   doc.hasFocus=()=>true;
   // jsdom does not provide storage for chrome-extension origins.
@@ -35,7 +35,7 @@ async function setup(t,{clipboard=()=>link,popup=true,state={mode:'idle'},storag
     extension:{getViews:({type})=>popup && type==='popup'?[w]:[]},
     tabs:{async query(query){queries.push({...query});return [{id:42}];}},
     scripting:{async executeScript(options){injections.push(structuredClone(options));}},
-    runtime:{connect:()=>({disconnect(){}}),sendMessage:async ({command})=>{
+    runtime:{connect:()=>({onMessage:{addListener(fn){notify=fn;}},disconnect(){}}),sendMessage:async ({command})=>{
       calls.push(command.type);
       commands.push(command);
       if (['pastePlay','pasteOnly','enableAutoFill','cancelPaste'].includes(command.type)) {
@@ -58,6 +58,7 @@ async function setup(t,{clipboard=()=>link,popup=true,state={mode:'idle'},storag
   w.eval(src('clipboard.js')+'\n'+src('app.js'));
   await tick();
   return {w,doc,calls,commands,requests,removed,grants,queries,injections,reads:()=>reads,
+    mediaEvent(mode){state={...state,mode};notify('refresh');},
     get background(){return background;},field:doc.querySelector('#link')};
 }
 test('approved toolbar popup starts once with only the decimal ID and no permission prompt',async t=>{
@@ -165,9 +166,20 @@ test('Space skips buffering and replays completed audio',async t=>{
   const p=await setup(t,{state:{controlsOnly:true,mode:'buffering',id:'123456789',remaining:5}});
   space(p,p.doc.querySelector('#listen'));
   assert.deepEqual(p.calls,['state']);
-  const done=await setup(t,{state:{mode:'done',id:'123456789'}});
+  const done=await setup(t,{state:{controlsOnly:true,mode:'done',id:'123456789'}});
   space(done,done.field);
   assert.deepEqual(done.calls,['state','resume']);
+});
+
+test('an external resume refreshes a paused popup without another clipboard check',async t=>{
+  const p=await setup(t,{state:{controlsOnly:true,mode:'playing',id:'555',position:4,duration:13}});
+  await p.doc.querySelector('#listen').onclick();
+  assert.equal(p.doc.querySelector('#listen').textContent,'Resume');
+  p.mediaEvent('playing');
+  await tick();
+  assert.equal(p.doc.querySelector('#listen').textContent,'Pause');
+  assert.equal(p.reads(),0);
+  assert.deepEqual(p.calls,['state','pause','state']);
 });
 
 test('shortcut help opens on hover or focus, pins on click and dismisses without playing',async t=>{
@@ -271,7 +283,7 @@ test('theme choices stay local and never trigger playback',async t=>{
 });
 
 test('Paste & Play gets a new copied link and starts just once',async t=>{
-  let copied=link;
+  let copied='unrelated';
   const p=await setup(t,{clipboard:()=>copied,state:{mode:'done',id:'123456789'}});
   const options=p.doc.getElementById('pasteOptions');
   assert.equal(p.doc.getElementById('listen').textContent,'Replay');
@@ -442,7 +454,7 @@ test('Paste & Play survives popup destruction during permission approval, exactl
   assert.equal(state.rate,1.5);
   assert.equal(p.background.commands.find(c=>c.type==='pastePlay').captionTabId,42);
   assert.equal(p.queries.length,1);
-  assert.deepEqual(p.injections,[]);
+  assert.deepEqual(p.injections,[{target:{tabId:42},files:['speed-keys.js']}]);
   assert.equal(p.background.badges.at(-1),'…');
 });
 
@@ -459,7 +471,7 @@ test('edits cancel a pending approval without reading or overwriting the new lin
   assert.equal(p.field.value,'https://x.com/other/status/6789');
   assert.equal(p.reads(),0);
   assert.deepEqual(p.background.lookups,[]);
-  assert.deepEqual(p.removed,[['clipboardRead']]);
+  assert.deepEqual(p.removed,[['clipboardRead'],['scripting']]);
   assert.equal(p.doc.getElementById('listen').disabled,false);
 });
 
@@ -491,7 +503,7 @@ test('a second popup, Stop and messages from a webpage cannot start a delayed pa
   grant(true);
   assert.match((await first).pasteError,/cancelled/);
   assert.equal(reads,0);
-  assert.equal(releases,1);
+  assert.equal(releases,2);
   assert.deepEqual(worker.lookups,[]);
 });
 test('manual input and keyboard playback work from first open without a clipboard read',async t=>{
@@ -545,7 +557,7 @@ test('switching automatic lookup on and off never interrupts a session',async t=
   assert.equal(p.field.value,'https://x.com/i/status/555');
   assert.equal(storage.get('readx.clipboardMode'),'onOpen');
   assert.deepEqual(p.calls,['state','enableAutoFill']);
-  assert.deepEqual(p.requests,[['clipboardRead']]);
+  assert.deepEqual(p.requests,[['clipboardRead','scripting']]);
   const reopened=await setup(t,{storage,state});
   assert.equal(reopened.reads(),0);
   openSettings(reopened);
@@ -573,7 +585,7 @@ test('an old fill-only grant cannot implicitly authorize external lookups',async
 
 test('the toolbar grants activeTab, with optional scripting and no persistent host access',()=>{
   const manifest=JSON.parse(src('manifest.json'));
-  assert.deepEqual(manifest.permissions.sort(),['activeTab','contextMenus','offscreen']);
+  assert.deepEqual(manifest.permissions.sort(),['activeTab','contextMenus','offscreen','storage']);
   assert.deepEqual(manifest.optional_permissions.sort(),['clipboardRead','scripting']);
   for (const key of ['host_permissions','optional_host_permissions','content_scripts']) assert.ok(!(key in manifest));
   assert.equal(manifest.content_security_policy.extension_pages.match(/connect-src [^;]*/)[0],
@@ -660,7 +672,7 @@ test('declining clipboard permission does not read anything or start a lookup',a
   p.doc.getElementById('autoFill').click();
   await tick();
   assert.equal(storage.get('readx.clipboardMode'),'manual');
-  assert.deepEqual(p.requests,[['clipboardRead'],['clipboardRead']]);
+  assert.deepEqual(p.requests,[['clipboardRead','scripting'],['clipboardRead','scripting']]);
   assert.equal(p.reads(),0);
   assert.deepEqual(p.calls,['state','pastePlay','enableAutoFill']);
   assert.deepEqual(p.background.documents,[]);
@@ -740,11 +752,11 @@ test('a failed offscreen setup or Auto-fill preference write releases access',as
     localStorage:{setItem(){throw Error('unavailable');}}
   });
   assert.match((await r.send({type:'enableAutoFill'})).pasteError,/manually/);
-  assert.equal(releases,1);
+  assert.equal(releases,2);
   assert.deepEqual(r.lookups,[]);
   const failed=pasteWorker({request:()=>true,remove(){releases++;}},()=>link,{createError:true});
   assert.equal((await failed.send({type:'pastePlay'})).mode,'error');
-  assert.equal(releases,2);
+  assert.equal(releases,4); // Both clipboard and scripting for each failed action.
   assert.deepEqual(failed.lookups,[]);
 });
 
@@ -795,9 +807,10 @@ test('Play captures a single tab for the player and only the player can request 
   const insert={type:'overlay',tabId:42};
   assert.equal(await r.send(insert),undefined);
   assert.equal(await r.send({...insert,tabId:-1},'player.html'),undefined);
-  assert.deepEqual(p.injections,[]);
+  assert.equal(await r.send({type:'speedKeys',tabId:42}),undefined);
+  assert.deepEqual(p.injections,[{target:{tabId:42},files:['speed-keys.js']}]);
   assert.equal(await r.send(insert,'player.html'),true);
-  assert.deepEqual(p.injections,[{target:{tabId:42},files:['overlay.js']}]);
+  assert.deepEqual(p.injections,[{target:{tabId:42},files:['speed-keys.js']},{target:{tabId:42},files:['overlay.js']}]);
   assert.equal(p.queries.length,1);
 });
 
@@ -813,11 +826,12 @@ test('no scripting grant or restricted page still allows audio and inline subtit
   assert.equal((await r.send({type:'state'})).mode,'loading');
 });
 
-test('a saved subtitle opt-out skips tab access and scripting on Paste & Play',async t=>{
+test('with subtitles off, Paste & Play installs only the speed shortcuts',async t=>{
   const p=await setup(t,{storage:new Map([['readx.subtitles','false']])});
   await p.doc.getElementById('listen').onclick();
-  assert.deepEqual(p.requests,[['clipboardRead']]);
-  assert.deepEqual(p.queries,[]);
+  assert.deepEqual(p.requests,[['clipboardRead','scripting']]);
+  assert.deepEqual(p.queries,[{active:true,currentWindow:true}]);
+  assert.deepEqual(p.injections,[{target:{tabId:42},files:['speed-keys.js']}]);
   assert.equal(p.background.commands.at(-1).captionTabId,undefined);
   assert.equal(p.background.lookups.length,1);
 });
@@ -885,7 +899,8 @@ test('older toolbar popups replace any current post only for a new, supported po
     for (const data of ['https://x.com/example/status/555/video/1?s=20','notes',link]) {
       const p=await setup(t,{state,clipboard:()=>data});
       assert.equal(p.reads(),1);
-      assert.deepEqual(p.calls,data===link?['state','play']:['state']);
+      const toggle={playing:'pause',paused:'resume',ready:'resume'}[mode];
+      assert.deepEqual(p.calls,data===link?['state','play']:toggle?['state',toggle]:['state']);
       if (data===link) {
         assert.equal(p.commands[1].previousId,'555');
         assert.equal(p.commands[1].speed,1);

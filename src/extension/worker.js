@@ -2,44 +2,43 @@
 // The popup can close as soon as Play is pressed. Keep the worker, audio and
 // current post in one offscreen document across popup and service worker lifetimes.
 const clipboardActions=new Set(['pastePlay','pasteOnly','enableAutoFill']);
-const captionAccess={permissions:['scripting']};
+const tabAccess={permissions:['scripting']};
+const clipboardAccess={permissions:['clipboardRead']};
 // Capture the tab at the user's action, before a permission dialog or a long
 // preparation can change the active tab. Only the numeric ID goes to the player.
-async function captionTab() {
+async function playbackTab() {
   try {
     const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
     return tab?.id;
   } catch {return undefined;}
 }
-async function allowCaptions(command) {
-  const tab=command.prepareCaptions ? null : captionTab();
+async function allowPlaybackTab(command) {
+  const tab=command.prepareCaptions ? null : playbackTab();
   try {
     // Opening a toolbar popup does not authorize a new permission prompt.
-    const granted=command.fromClipboard ? await chrome.permissions.contains(captionAccess) :
-      await chrome.permissions.request(captionAccess);
+    const granted=command.fromClipboard ? await chrome.permissions.contains(tabAccess) :
+      await chrome.permissions.request(tabAccess);
     if (granted) return await tab;
   } catch {} // Inline captions and audio still work without scripting.
 }
-async function insertOverlay(tabId) {
+async function insertScript(tabId,file) {
   try {
-    await chrome.scripting.executeScript({target:{tabId},files:['overlay.js']});
+    await chrome.scripting.executeScript({target:{tabId},files:[file]});
     return true;
   } catch {return false;} // Restricted, closed or no longer authorized.
 }
 async function dispatch(command) {
   if (command.type==='toolbar') {
-    // A toolbar click can reuse grants, never request new ones. Do this
-    // inside the same queue as Stop, Play and previous toolbar clicks.
-    if (pendingFill || pasteJob || !await chrome.permissions.contains({permissions:['clipboardRead']})) {
-      return {showPlayer:true};
-    }
-    if (!await chrome.permissions.contains(captionAccess)) delete command.captionTabId;
-  }
-  if (command.type==='subtitles' && command.value===false) {
-    try {await chrome.permissions.remove(captionAccess);} catch {}
+    // A revoked grant never authorizes another paste. A manually started
+    // track can still be paused or resumed by the button.
+    if (pendingFill || pasteJob) return {showPlayer:true};
+    command.manual=!await chrome.permissions.contains(clipboardAccess);
+    if (await chrome.permissions.contains(tabAccess)) command.speedTabId=command.captionTabId;
+    else delete command.captionTabId;
   }
   const contexts=await chrome.runtime.getContexts({contextTypes:['OFFSCREEN_DOCUMENT']});
   if (!contexts.length) {
+    if (command.type==='toolbar' && command.manual) return {showPlayer:!command.enableOnOpen};
     if (command.type!=='play' && command.type!=='toolbar' && !clipboardActions.has(command.type) && !(command.type==='subtitles' && command.value)) return {mode:'idle'};
     await chrome.offscreen.createDocument({
       url:'player.html', reasons:['WORKERS','BLOBS','AUDIO_PLAYBACK','CLIPBOARD','LOCAL_STORAGE'],
@@ -106,7 +105,11 @@ function enqueue(command,reply,tab) {
   // Serialize timer reads with Play and Cancel so a late response cannot
   // restore a previous post's countdown.
   pending=pending.then(async()=>{
-    if (tab) command.captionTabId=await tab;
+    if (tab) {
+      const tabId=await tab;
+      if (command.float) command.captionTabId=tabId;
+      if (['play','pastePlay','resume'].includes(command.type)) command.speedTabId=tabId;
+    }
     return dispatch(command);
   }).catch(()=>null).then(result=>{
     const state=result || {mode:'error',error:'Could not connect to the player. Reopen Read X posts and try again.'};
@@ -121,19 +124,19 @@ let pasteJob,pendingFill;
 async function clipboardAction(command) {
   if (pasteJob) return {pasteError:'A clipboard request is already waiting.'};
   const job=pasteJob={cancelled:false};
-  const access={permissions:['clipboardRead']};
-  const captions=command.type!=='pasteOnly' && command.float;
-  const tab=command.type==='pastePlay' && captions ? captionTab() : null;
+  const access=clipboardAccess;
+  const useTab=command.type==='pastePlay' || command.type==='enableAutoFill';
+  const tab=command.type==='pastePlay' ? playbackTab() : null;
   // A failed paste must not leave a new grant behind or revoke one already
   // in use by a previous post. Start both calls within the original gesture.
-  const alreadyAllowed=captions && chrome.permissions.contains(captionAccess).catch(()=>true);
-  let granted=false,keepAccess=command.autoFill===true,keepCaptions=false;
+  const alreadyAllowed=useTab && chrome.permissions.contains(tabAccess).catch(()=>true);
+  let granted=false,keepAccess=command.autoFill===true,keepTab=false;
   try {
-    granted=await chrome.permissions.request(captions ? {permissions:['clipboardRead','scripting']} : access);
+    granted=await chrome.permissions.request(useTab ? {permissions:['clipboardRead','scripting']} : access);
     if (!granted) return {pasteError:'Clipboard access denied. Paste a link manually.'};
     if (job.cancelled) return {pasteError:'Paste cancelled.'};
     const result=await new Promise(resolve=>enqueue(command,resolve,tab));
-    keepCaptions=!!(result.autoFill || (result.id && result.subtitles));
+    keepTab=!!(result.autoFill || result.id);
     if (command.type==='enableAutoFill' || command.enableOnOpen) keepAccess=result.autoFill===true;
     return result;
   } catch {
@@ -142,8 +145,8 @@ async function clipboardAction(command) {
     if (granted && !keepAccess) {
       try {await chrome.permissions.remove(access);} catch {}
     }
-    if (granted && captions && !keepCaptions && !(await alreadyAllowed)) {
-      try {await chrome.permissions.remove(captionAccess);} catch {}
+    if (granted && useTab && !keepTab && !(await alreadyAllowed)) {
+      try {await chrome.permissions.remove(tabAccess);} catch {}
     }
     pasteJob=null;
   }
@@ -166,18 +169,64 @@ function showPlayer(windowId) {
   })().finally(()=>{openingPlayer=null;});
   return openingPlayer;
 }
+// A fresh install gets one native setup prompt. A Chrome API callback
+// preserves the toolbar gesture here. An await or a round trip to the
+// offscreen document before requesting permission would lose it.
+let asking;
+function toolbarClick({id,windowId}) {
+  if (asking || pasteJob) return;
+  const action=asking={cancelled:false};
+  let setup,permissions;
+  function proceed() {
+    if (setup===undefined || !permissions) return;
+    if (action.cancelled) {asking=null;return;}
+    const first=setup==='install';
+    const required=[];
+    if (first && !permissions.includes('clipboardRead')) required.push('clipboardRead');
+    const upgrade=setup==='upgrade' && permissions.includes('clipboardRead');
+    if ((first || upgrade) && !permissions.includes('scripting')) required.push('scripting');
+    const grant=required.length ? chrome.permissions.request({permissions:required}) : Promise.resolve(true);
+    if (setup) chrome.storage.local.remove('firstToolbarClick').catch(()=>{});
+    grant.catch(()=>false).then(allowed=>{
+      asking=null;
+      // A newer explicit selection or Stop takes priority over a late response.
+      if (action.cancelled) {
+        if (allowed && required.includes('clipboardRead') && !action.newPaste) {
+          chrome.permissions.remove(clipboardAccess).catch(()=>{});
+        }
+        return;
+      }
+      if (first && !allowed) return;
+      enqueue({type:'toolbar',captionTabId:id,enableOnOpen:first},result=>{
+        if (result.showPlayer || result.mode==='error') showPlayer(windowId).catch(()=>{});
+      });
+    });
+  }
+  // Start both checks in the click event. Do not acquire scripting just
+  // because someone who declined clipboard access wants the manual player.
+  chrome.permissions.getAll(result=>{
+    permissions=chrome.runtime.lastError ? [] : result.permissions;
+    proceed();
+  });
+  chrome.storage.local.get('firstToolbarClick',prefs=>{
+    setup=chrome.runtime.lastError ? null : (prefs?.firstToolbarClick || null);
+    proceed();
+  });
+}
 if (directToolbar) {
   // An assigned popup suppresses action.onClicked. Only assign it for a
-  // deliberate controls request, first use or a manual-paste fallback.
+  // deliberate controls request or a manual-paste fallback.
   const enableClicks=()=>chrome.action.setPopup({popup:''});
   // Chrome restores the manifest's popup when it starts a new session.
   chrome.runtime.onStartup.addListener(enableClicks);
-  chrome.action.onClicked.addListener(({id,windowId})=>{
-    enqueue({type:'toolbar',captionTabId:id},result=>{
-      if (result.showPlayer || result.mode==='error') showPlayer(windowId).catch(()=>{});
-    });
-  });
-  chrome.runtime.onInstalled.addListener(()=>{
+  chrome.action.onClicked.addListener(toolbarClick);
+  chrome.runtime.onInstalled.addListener(({reason,previousVersion})=>{
+    if (reason==='install') chrome.storage.local.set({firstToolbarClick:'install'});
+    else if (reason==='update' && previousVersion?.localeCompare('0.16.8','en',{numeric:true})<0) {
+      // Earlier releases only used scripting for subtitles. Offer the new
+      // speed controls once, without changing anyone's clipboard choice.
+      chrome.storage.local.set({firstToolbarClick:'upgrade'});
+    }
     enableClicks();
     // Request a text triangle so it follows the system menu color in both themes.
     chrome.contextMenus.create({id:'show-player',title:'▶\uFE0E\u2002Show player',contexts:['action']});
@@ -206,10 +255,15 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   const {type}=message.command;
   // Only a browser action click can initiate a background clipboard check.
   if (type==='toolbar') return;
-  if (type==='overlay') {
+  if (asking && sender.url===chrome.runtime.getURL('reader.html') &&
+      (clipboardActions.has(type) || ['play','stop','resume','pause','cancelPaste'].includes(type))) {
+    asking.cancelled=true;
+    if (clipboardActions.has(type)) asking.newPaste=true;
+  }
+  if (type==='overlay' || type==='speedKeys') {
     const {tabId}=message.command;
     if (sender.url!==chrome.runtime.getURL('player.html') || !Number.isInteger(tabId) || tabId<0) return;
-    insertOverlay(tabId).then(reply);
+    insertScript(tabId,type==='speedKeys'?'speed-keys.js':'overlay.js').then(reply);
     return true;
   }
   if (type==='language') {
@@ -223,6 +277,7 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   }
   if (clipboardActions.has(type)) {
     if (sender.url!==chrome.runtime.getURL('reader.html')) return;
+    if (directToolbar) chrome.storage.local.remove('firstToolbarClick').catch(()=>{});
     pendingFill=null;
     clipboardAction(message.command).then(result=>{
       if (result.pasteId) restoreField(sender,result.pasteId).catch(()=>{});
@@ -241,9 +296,11 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
     if (pasteJob) pasteJob.cancelled=true;
   }
   if (type==='cancelPaste') {reply({});return;}
-  const captions=(message.command.float || message.command.prepareCaptions) && sender.url===chrome.runtime.getURL('reader.html') &&
-    (type==='play' || type==='resume' || (type==='subtitles' && message.command.value===true));
-  enqueue(message.command,reply,captions ? allowCaptions(message.command) : null);
+  const useTab=sender.url===chrome.runtime.getURL('reader.html') &&
+    (type==='play' || type==='resume' || (type==='subtitles' && message.command.value===true &&
+      (message.command.float || message.command.prepareCaptions)));
+  if (directToolbar && useTab && type==='play') chrome.storage.local.remove('firstToolbarClick').catch(()=>{});
+  enqueue(message.command,reply,useTab ? allowPlaybackTab(message.command) : null);
   return true;
 });
 

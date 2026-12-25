@@ -39,7 +39,8 @@ async function copiedPost() {
     if (!document.hasFocus()) await new Promise(resolve=>setTimeout(resolve,80));
     if (edited || !document.hasFocus()) return;
     const id=await readCopiedId();
-    if (!edited && id) return id;
+    // null means a completed, unrelated paste. Canceled reads return undefined.
+    if (!edited) return id;
   } catch {
     // Clipboard permission is optional for manual paste.
   } finally {

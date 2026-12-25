@@ -5,7 +5,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 dist = Path(__file__).resolve().parents[1] / "dist"
 files = """README.md manifest.json worker.js player.html reader.html reader.css reader-core.js post-link.js
-app.js clipboard.js overlay.js michael.js synthesis.js model_quantized.onnx am_michael.bin
+app.js clipboard.js speed-keys.js overlay.js michael.js synthesis.js model_quantized.onnx am_michael.bin
 features.onnx residuals-1.onnx upsample.onnx residuals-2.onnx waveform.onnx gpu-check.bin
 acceleration.mjs ort.webgpu.bundle.min.mjs ort-wasm-simd-threaded.jsep.mjs ort-wasm-simd-threaded.jsep.wasm
 tokenizer.json ort.wasm.bundle.min.mjs ort-wasm-simd-threaded.mjs

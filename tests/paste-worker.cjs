@@ -8,6 +8,7 @@ const src=file=>fs.readFileSync(require.resolve('../src/extension/'+file),'utf8'
 module.exports=function pasteWorker(permissions,clipboard,{localStorage,popupOpen=()=>true,openPopup=()=>{},documentId,createError=false,tabs,scripting,chromeVersion=116}={}) {
   let workerListener,playerListener,toolbarClick,menuClick,install,startup;
   const lookups=[],documents=[],badges=[],timers=[],commands=[],menus=[],popups=[];
+  const flags={};
   const runtime={id:'test',getURL:file=>'chrome-extension://test/'+file};
   function createPlayer(options) {
     if (createError) throw Error('Could not create offscreen document');
@@ -23,7 +24,8 @@ module.exports=function pasteWorker(permissions,clipboard,{localStorage,popupOpe
     };
     vm.runInNewContext(src('clipboard.js')+'\n'+src('michael.js'),{
       document,localStorage,location:{protocol:'chrome-extension:'},AbortController,clearTimeout,
-      chrome:{runtime:{...runtime,onConnect:{addListener(){}},onMessage:{addListener(fn){playerListener=fn;}}}},
+      chrome:{runtime:{...runtime,sendMessage:message=>send(message.command,'player.html'),
+        onConnect:{addListener(){}},onMessage:{addListener(fn){playerListener=fn;}}}},
       PostLink:{
         id:require('../src/post-link.js').id,
         load(url){lookups.push(url);return new Promise(()=>{});}
@@ -34,7 +36,12 @@ module.exports=function pasteWorker(permissions,clipboard,{localStorage,popupOpe
     navigator:{userAgent:'Chrome/'+chromeVersion+'.0.0.0'},
     setTimeout(fn,ms){timers.push({fn,ms});},clearTimeout(){},
     chrome:{
-      permissions,tabs,scripting,
+      permissions:{async contains(){return false;},...permissions},tabs,scripting,
+      storage:{local:{
+        async set(values){Object.assign(flags,values);},
+        get(key,callback){callback({[key]:flags[key]});},
+        async remove(key){delete flags[key];}
+      }},
       offscreen:{createDocument:createPlayer},
       contextMenus:{
         create(item){menus.push(structuredClone(item));},
@@ -71,5 +78,5 @@ module.exports=function pasteWorker(permissions,clipboard,{localStorage,popupOpe
       if (!workerListener({target:'readx',command},sender,reply)) reply(undefined);
     });
   }
-  return {send,lookups,documents,badges,timers,commands,menus,popups,toolbarClick,menuClick,install,startup};
+  return {send,lookups,documents,badges,timers,commands,menus,popups,toolbarClick,menuClick,install,startup,flags};
 };

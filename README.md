@@ -1,23 +1,25 @@
 # Read X posts
 
-Listen to a public X post in Chrome. After setup, copy a link and click the toolbar icon to listen in the background. The extension generates speech on your device with Kokoro-82M and its American English Michael voice. No account or subscription is required.
+Listen to a public X post in Chrome. Copy a link and click the toolbar icon to listen in the background. The extension generates speech on your device with Kokoro-82M and its American English Michael voice. No account or subscription is required.
 
 <p>
   <img src="docs/popup.png" width="49%" alt="Light theme with a public post link ready to play">
   <img src="docs/playback.png" width="49%" alt="Dark theme with playback in progress at 1.5 times normal speed">
 </p>
 
-**Version 0.16.7** · [Build the extension](#build-from-source) to try it in Chrome. The build includes the model, voice and US English pronunciation data. [Third-party notices](THIRD_PARTY_NOTICES.md) cover the packaged components.
+**Version 0.16.8** · [Build the extension](#build-from-source) to try it in Chrome. The build includes the model, voice and US English pronunciation data. [Third-party notices](THIRD_PARTY_NOTICES.md) cover the packaged components.
 
-**Copy a public X post link and left-click the icon.** The first time, choose **Enable & Play** and allow clipboard access. After setup, the next new link loads in the background at 1×. The amber countdown shows preparation time and the blue countdown shows time left to listen.
+**Copy a public X post link and left-click the icon.** On a fresh install in Chrome 127 or later, allow Chrome’s clipboard request to start listening without opening the player. If you decline, you can still paste manually. The amber countdown shows preparation time and the blue countdown shows listening time left.
 
-**To switch posts**, copy a different post link and click the icon again. This immediately replaces the previous post, even during preparation or playback. The same post number, a different sharing suffix or unrelated clipboard text leaves playback alone. A video link selects the post’s text. The reader does not transcribe or play the video.
+**Click again to pause or resume.** This works with the same post number, an empty clipboard or unrelated text. It keeps your position and speed. During preparation, another click leaves the same post loading. Click with a different public X link to replace the current post immediately, even while preparing. The new post starts at 1×. A video link selects the accompanying post text. The reader does not play or transcribe the video.
+
+**Press Shift + > to speed up or Shift + < to slow down.** Each press moves one step through 1×, 1.25×, 1.5× and 2×. These shortcuts work in the player and on the regular webpage where you start or resume a post. Keep that page focused. Typing fields, other tabs and browser pages such as chrome://extensions keep their own keys. Space controls playback only inside the player. Your computer’s media key can control playback when Chrome routes it to the reader.
 
 [**Right-click the icon → ▶︎ Show player**](docs/show-player.png) for pause, speed, seeking, subtitles, manual paste and settings. Opening these controls never checks the clipboard or changes posts. Click outside to dismiss them. A red **!** on the icon means the post could not be read. Open the player for the explanation and retry.
 
 **? → Load copied X links on click** controls automatic lookup. Turn it off for manual paste. **? → Play when ready** starts on. Turn it off to prepare the post and open the controls for manual playback. Both preferences are saved locally. The reader checks the clipboard only on request and never watches for changes in the background.
 
-The background shortcut and **Show player** work in Chrome 127 and later. Chrome 116–126 uses the toolbar popup for both loading and controls. People who already enabled automatic loading in 0.16.6 can keep using it. An older fill-only setting still requires **Enable & Play**.
+Background clicks and **Show player** work in Chrome 127 and later. Chrome 116–126 opens the player on a toolbar click. Updates preserve your previous clipboard choice. If automatic loading is off, use **? → Load copied X links on click** or **Enable & Play** to turn it on.
 
 **Manual paste** works without clipboard access. Paste into the field with **⌘V** on Mac or **Ctrl+V** on Windows or Linux and press **Play**. The arrow menu also offers **Paste** and **Paste & Play** for one-time use. Neither turns on automatic lookup.
 
@@ -27,7 +29,9 @@ When you start a new post, FxTwitter receives the post number and sees your IP a
 
 FxTwitter can use X’s translation or another translation service, so wording may differ from **Show translation** on X. Very short or mixed-language posts can be hard to identify. A translated caption cannot stand in for an entire attached article. The reader can still read English articles.
 
-**Why does Chrome say “read and change your data”?** When you invoke the extension, Chrome grants temporary access to the current tab through `activeTab`. Read X posts uses that access only to add, update and remove floating subtitles while subtitles are on. It doesn’t read the page’s text, change your form entries or edit your X account. The post comes from the link you provide.
+**Why does Chrome say “read and change your data”?** Chrome gives the extension temporary access to the current tab through `activeTab`. With optional `scripting` access, the reader can recognize the two speed shortcuts on that page and display floating subtitles if you enable them. It sends only a speed step to the local player, never logs keys, and doesn’t read page text, edit your forms or change your X account. The speed shortcuts disconnect when you stop or finish a post, replace it or leave the page. The player controls work even when Chrome blocks scripts on the page.
+
+The `storage` permission lets Chrome remember a pending first click after installation or upgrade. The reader clears this setup marker after use. It contains no links, clipboard contents or listening history.
 
 The `offscreen` permission lets the reader complete an approved paste, prepare speech and play with the popup closed. The `contextMenus` permission adds **Show player** only to the toolbar icon’s menu. The extension uses ordinary cross-origin requests allowed by FxTwitter, without persistent host permissions. If the service changes its browser access policy, lookup may stop working. The extension has no history, identity or geolocation permission.
 
@@ -35,9 +39,7 @@ The `offscreen` permission lets the reader complete an approved paste, prepare s
 
 - **Paste & Play** starts a copied link. **Play** uses the link already in the field.
 - Pin **Read X posts** to see the estimated preparation time, then the listening time left at your chosen speed. The countdown pauses with the audio and updates when you seek using the progress bar.
-- Use **Space** to play or pause. **Shift + >** speeds up and **Shift + <** slows down, one step at a time from 1× through 1.25× and 1.5× to 2×.
 - Subtitles start off unless you previously switched them on. Select **Subtitles** to enable them. While the popup is open, the current phrase appears below the link. Close the popup and the phrase floats in the upper right of the same tab, even if you closed it while audio was preparing. Reopen the popup to bring the text back inside. Click the floating text or use **Subtitles** to turn both views off. The extension remembers your choice.
-- Chrome may ask for optional scripting access when you start playback with subtitles on. If you decline or Chrome restricts the page, subtitles still work inside the popup. Turning them off asks Chrome to release scripting access.
 - Open **?** for shortcuts, theme and **Play when ready**. This switch starts on. Turn it off before or during preparation to wait for Play.
 
 The text comes from an independent service. Some deleted, private or truncated posts and articles are unavailable. The extension reads one post at a time and skips replies and linked threads. Preparation time depends on post length and hardware. The extension checks supported graphics hardware and falls back to the processor when necessary.

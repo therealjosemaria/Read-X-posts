@@ -1,16 +1,18 @@
-# Read X posts 0.16.7
+# Read X posts 0.16.8
 
 Open chrome://extensions, enable Developer mode and choose Load unpacked. Select this folder containing manifest.json. To update an existing copy, replace its files and click Reload on the **Read X posts** card.
 
-**Copy a public X post link and left-click the icon.** The first time, choose **Enable & Play** and allow clipboard access. After setup, the next new link loads in the background at 1×. The amber countdown shows preparation time and the blue countdown shows time left to listen.
+**Copy a public X post link and left-click the icon.** On a fresh install in Chrome 127 or later, allow Chrome’s clipboard request to start listening without opening the player. If you decline, you can still paste manually. The amber countdown shows preparation time and the blue countdown shows listening time left.
 
-**To switch posts**, copy a different post link and click the icon again. This immediately replaces the previous post, even during preparation or playback. The same post number, a different sharing suffix or unrelated clipboard text leaves playback alone. A video link selects the post’s text. The reader does not transcribe or play the video.
+**Click again to pause or resume.** This works with the same post number, an empty clipboard or unrelated text. It keeps your position and speed. During preparation, another click leaves the same post loading. Click with a different public X link to replace the current post immediately, even while preparing. The new post starts at 1×. A video link selects the accompanying post text. The reader does not play or transcribe the video.
+
+**Press Shift + > to speed up or Shift + < to slow down.** Each press moves one step through 1×, 1.25×, 1.5× and 2×. These shortcuts work in the player and on the regular webpage where you start or resume a post. Keep that page focused. Typing fields, other tabs and browser pages such as chrome://extensions keep their own keys. Space controls playback only inside the player. Your computer’s media key can control playback when Chrome routes it to the reader.
 
 **Right-click the icon → ▶︎ Show player** for pause, speed, seeking, subtitles, manual paste and settings. Opening these controls never checks the clipboard or changes posts. Click outside to dismiss them. A red **!** on the icon means the post could not be read. Open the player for the explanation and retry.
 
 **? → Load copied X links on click** controls automatic lookup. Turn it off for manual paste. **? → Play when ready** starts on. Turn it off to prepare the post and open the controls for manual playback. Both preferences are saved locally. The reader checks the clipboard only on request and never watches for changes in the background.
 
-The background shortcut and **Show player** work in Chrome 127 and later. Chrome 116–126 uses the toolbar popup for both loading and controls. People who already enabled automatic loading in 0.16.6 can keep using it. An older fill-only setting still requires **Enable & Play**.
+Background clicks and **Show player** work in Chrome 127 and later. Chrome 116–126 opens the player on a toolbar click. Updates preserve your previous clipboard choice. If automatic loading is off, use **? → Load copied X links on click** or **Enable & Play** to turn it on.
 
 **Manual paste** works without clipboard access. Paste into the field with **⌘V** on Mac or **Ctrl+V** on Windows or Linux and press **Play**. The arrow menu also offers **Paste** and **Paste & Play** for one-time use. Neither turns on automatic lookup.
 
@@ -20,7 +22,9 @@ When you start a new post, FxTwitter receives the post number and sees your IP a
 
 FxTwitter can use X’s translation or another translation service, so wording may differ from **Show translation** on X. Very short or mixed-language posts can be hard to identify. A translated caption cannot stand in for an entire attached article. The reader can still read English articles.
 
-**Why does Chrome say “read and change your data”?** When you invoke the extension, Chrome grants temporary access to the current tab through `activeTab`. Read X posts uses that access only to add, update and remove floating subtitles while subtitles are on. It doesn’t read the page’s text, change your form entries or edit your X account. The post comes from the link you provide.
+**Why does Chrome say “read and change your data”?** Chrome gives the extension temporary access to the current tab through `activeTab`. With optional `scripting` access, the reader can recognize the two speed shortcuts on that page and display floating subtitles if you enable them. It sends only a speed step to the local player, never logs keys, and doesn’t read page text, edit your forms or change your X account. The speed shortcuts disconnect when you stop or finish a post, replace it or leave the page. The player controls work even when Chrome blocks scripts on the page.
+
+The `storage` permission lets Chrome remember a pending first click after installation or upgrade. The reader clears this setup marker after use. It contains no links, clipboard contents or listening history.
 
 The `offscreen` permission lets the reader complete an approved paste, prepare speech and play with the popup closed. The `contextMenus` permission adds **Show player** only to the toolbar icon’s menu. The extension uses ordinary cross-origin requests allowed by FxTwitter, without persistent host permissions. If the service changes its browser access policy, lookup may stop working. The extension has no history, identity or geolocation permission.
 
@@ -28,7 +32,7 @@ The bar shows preparation progress, then audio position. Click or drag it to see
 
 Pin **Read X posts** to see the countdown even with the popup closed. Amber shows estimated preparation time. Blue shows listening time left at your current speed. It pauses with the audio, updates when you seek or change speed, and clears when you stop or finish. Hover over the icon for the full time when the badge shows rounded minutes.
 
-Open **?** to find the **Play when ready** switch. It starts on (**I**). Switch it off (**O**) before pressing Play or during preparation to wait for **Audio ready**. Press **Play** or **Space** to listen without preparing the post again. The extension remembers this setting on your device.
+Open **?** to find the **Play when ready** switch. It starts on (**I**). Switch it off (**O**) before pressing Play or during preparation to wait for **Audio ready**. Inside the player, press **Play** or **Space** to listen without preparing the post again. The extension remembers this setting on your device.
 
 ## Local voice
 
@@ -45,5 +49,3 @@ Misaki.js prepares US English pronunciations and ONNX Runtime Web generates spee
 Chrome manages clipboard permission. In manual mode, the extension requests removal after each paste action. With automatic lookup enabled, it keeps the permission until you switch the feature off or revoke access in Chrome.
 
 Subtitles start off unless you previously switched them on. Select **Subtitles** to enable them. While the popup is open, the current phrase appears below the link. Close the popup and the phrase floats in the upper right of the same tab, even if you closed it while audio was preparing. Reopen the popup to bring the text back inside. Click the floating text or use **Subtitles** to turn both views off. The extension remembers your choice.
-
-Chrome may ask for optional scripting access when you play or resume a post with subtitles on or turn them on for a current post. With subtitles on, **Enable & Play**, **Paste & Play** and the copied-link switch can request scripting and clipboard access together. If Chrome blocks the overlay, captions still work in the popup. Turning subtitles off asks Chrome to release scripting access.

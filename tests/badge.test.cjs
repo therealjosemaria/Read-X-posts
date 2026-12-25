@@ -18,7 +18,7 @@ async function setup(initial,toolbar=false) {
       async setBadgeTextColor({color}){foregrounds.push(color);}
     },
     runtime:{
-      id:'readx',
+      id:'readx',getURL:file=>'chrome-extension://readx/'+file,
       onMessage:{addListener(fn){listener=fn;}},
       async getContexts(){return state?[{}]:[];},
       async sendMessage({target,command}){
@@ -68,12 +68,12 @@ test('background errors show a private, non-polling badge and a hint to open con
   assert.equal(r.badge.at(-1),'');
 });
 
-test('dismissing subtitles releases only the optional scripting permission',async()=>{
+test('dismissing subtitles leaves speed shortcuts available for the current track',async()=>{
   const r=await setup({mode:'playing'});
   await r.send('subtitles',true);
   assert.deepEqual(r.removed,[]);
   await r.send('subtitles',false);
-  assert.deepEqual(r.removed,[['scripting']]);
+  assert.deepEqual(r.removed,[]);
   assert.deepEqual(r.commands,['state','subtitles','subtitles']);
 });
 

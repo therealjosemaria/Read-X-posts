@@ -14,6 +14,19 @@ const readxPlayer=(()=>{
     if (saved!=null) subtitles=saved==='true';
   } catch {}
   const popups=new Set();
+  let speedPort,speedTab;
+  function releaseSpeedKeys() {
+    speedTab=undefined;
+    speedPort?.disconnect();
+    speedPort=null;
+  }
+  function enableSpeedKeys(tabId) {
+    if (!Number.isInteger(tabId) || tabId<0 || location.protocol!=='chrome-extension:' ||
+        (speedTab===tabId && speedPort)) return;
+    releaseSpeedKeys();
+    speedTab=tabId;
+    chrome.runtime.sendMessage({target:'readx',command:{type:'speedKeys',tabId}}).catch(()=>{});
+  }
 
   // Anchor every passage to its actual sample offset. Within a long passage,
   // distribute short phrases over its duration using their character counts.
@@ -71,6 +84,19 @@ const readxPlayer=(()=>{
         if (port.sender.url!==chrome.runtime.getURL('reader.html')) return port.disconnect();
         popups.add(port);
         port.onDisconnect.addListener(()=>{popups.delete(port);updateOverlay();});
+      } else if (port.name==='readx-speed') {
+        if (speedPort || speedTab===undefined || port.sender.tab?.id!==speedTab ||
+            port.sender.frameId!==0) return port.disconnect();
+        speedPort=port;
+        port.onMessage.addListener(step=>{
+          if (port!==speedPort || (step!==1 && step!==-1)) return;
+          const next=rates[rates.indexOf(rate)+step];
+          if (!next) return;
+          dispatch({type:'speed',speed:next});
+          refreshBadge();
+        });
+        port.onDisconnect.addListener(()=>{if (speedPort===port) speedPort=null;});
+        port.postMessage('enable');
       } else if (port.name==='readx-caption') {
         if (!subtitles || !overlayRequested || port.sender.tab?.id!==captionTab || overlay) return port.disconnect();
         overlay=port;
@@ -114,7 +140,7 @@ const readxPlayer=(()=>{
     clearTimeout(watchdog);
     worker?.terminate();
     if (media) {
-      media.onplaying=media.onended=media.onerror=media.ontimeupdate=media.onseeked=null;
+      media.onplaying=media.onpause=media.onended=media.onerror=media.ontimeupdate=media.onseeked=null;
       media.pause();
       URL.revokeObjectURL(media.src);
     }
@@ -123,6 +149,7 @@ const readxPlayer=(()=>{
     backend='';
     mode='idle';
     cues=[];
+    releaseSpeedKeys();
     closeOverlay();
     id=error='';
   }
@@ -222,8 +249,26 @@ const readxPlayer=(()=>{
         audio.preservesPitch=true;
         audio.defaultPlaybackRate=rate;
         audio.ontimeupdate=audio.onseeked=updateOverlay;
-        audio.onplaying=()=>{if (media===audio) refreshBadge();};
-        audio.onended=()=>{if (media===audio) {mode='done';updateOverlay();refreshBadge();}};
+        // Chrome can control the element directly through the OS media keys.
+        audio.onplaying=()=>{
+          if (media!==audio || audio.paused) return;
+          const external=mode!=='playing';
+          mode='playing';
+          error='';
+          updateOverlay();
+          refreshBadge();
+          // A paused popup isn't polling when a hardware key resumes audio.
+          if (external) for (const port of popups) {
+            try {port.postMessage('refresh');} catch {}
+          }
+        };
+        audio.onpause=()=>{
+          if (media!==audio || !audio.paused || audio.ended || mode!=='playing') return;
+          mode='paused';
+          updateOverlay();
+          refreshBadge();
+        };
+        audio.onended=()=>{if (media===audio) {mode='done';releaseSpeedKeys();updateOverlay();refreshBadge();}};
         audio.onerror=()=>{if (media===audio) fail('Chrome could not play the prepared audio.');};
         audio.src=URL.createObjectURL(blob);
         if (autoplay) resume();
@@ -257,22 +302,29 @@ const readxPlayer=(()=>{
       if (request===lookup) request=null;
     }
   }
-  function dispatch({type,value,speed,autoplay:automatic,captionTabId,enableOnOpen,fromClipboard,previousId}) {
+  function dispatch({type,value,speed,autoplay:automatic,captionTabId,speedTabId,enableOnOpen,fromClipboard,previousId,manual}) {
     if (type==='toolbar') {
       // The worker checks the Chrome grant. Check the saved preference here,
       // where the paste, comparison and player handoff can be synchronous.
-      let copied,playWhenReady;
+      let copied,playWhenReady,enabled=false;
       try {
-        if (localStorage.getItem('readx.clipboardMode')!=='onOpen') return {showPlayer:true};
+        if (enableOnOpen && localStorage.getItem('readx.clipboardMode')==null) {
+          localStorage.setItem('readx.clipboardMode','onOpen');
+        }
+        enabled=!manual && localStorage.getItem('readx.clipboardMode')==='onOpen';
         playWhenReady=localStorage.getItem('readx.autoplay')!=='false';
-        copied=pasteCopiedId();
-      } catch {return {showPlayer:true};}
+        if (enabled) copied=pasteCopiedId();
+      } catch {} // The transport still works when the clipboard is unavailable.
       if (!copied || copied===id) {
-        return {showPlayer:['idle','error','done','ready','paused'].includes(mode)};
+        if (mode==='playing') return dispatch({type:'pause'});
+        if (mode==='paused' || mode==='ready' || (mode==='done' && copied===id)) {
+          return dispatch({type:'resume',speedTabId,captionTabId});
+        }
+        return {showPlayer:!enableOnOpen && ['idle','error','done'].includes(mode)};
       }
       const result=dispatch({type:'play',value:copied,previousId:id,fromClipboard:true,
-        speed:1,autoplay:playWhenReady,captionTabId:subtitles?captionTabId:undefined});
-      return {...result,showPlayer:!playWhenReady};
+        speed:1,autoplay:playWhenReady,speedTabId,captionTabId:subtitles?captionTabId:undefined});
+      return {...result,showPlayer:!enableOnOpen && !playWhenReady};
     }
     if (type==='enableAutoFill' || (type==='pastePlay' && enableOnOpen)) {
       // Chrome may have closed the popup to ask for permission. Save the
@@ -280,7 +332,7 @@ const readxPlayer=(()=>{
       try {localStorage.setItem('readx.clipboardMode','onOpen');}
       catch {return {pasteError:'Could not save the setting. Paste a link manually.'};}
       if (type==='enableAutoFill') return {autoFill:true};
-      const result=mode==='idle' ? dispatch({type,speed,autoplay:automatic,captionTabId}) : dispatch({type:'state'});
+      const result=mode==='idle' ? dispatch({type,speed,autoplay:automatic,captionTabId,speedTabId}) : dispatch({type:'state'});
       return {...result,autoFill:true};
     }
     if (fromClipboard) {
@@ -289,10 +341,15 @@ const readxPlayer=(()=>{
       let allowed=false;
       try {allowed=localStorage.getItem('readx.clipboardMode')==='onOpen';} catch {}
       const stale=previousId===undefined ? !['idle','done','error'].includes(mode) : previousId!==id;
-      if (!allowed || stale || type!=='play' || value===id || !value ||
-          PostLink.id('https://x.com/i/status/'+value)!==value) {
-        return dispatch({type:'state'});
+      if (!allowed || stale) return dispatch({type:'state'});
+      // Chrome 116–126 performs its toolbar clipboard check in the popup.
+      // Apply its action only to the same post in the expected playback state.
+      if (type==='pause' && previousId && mode==='playing') return dispatch({type});
+      if (type==='resume' && previousId && ['paused','ready','done'].includes(mode)) {
+        return dispatch({type,speedTabId,captionTabId});
       }
+      if (type!=='play' || value===id || !value ||
+          PostLink.id('https://x.com/i/status/'+value)!==value) return dispatch({type:'state'});
     }
     if (type==='pastePlay' || type==='pasteOnly') {
       try {value=pasteCopiedId();}
@@ -315,6 +372,7 @@ const readxPlayer=(()=>{
       autoplay=automatic!==false;
       start(value);
     }
+    if ((type==='play' || type==='resume') && id && mode!=='error') enableSpeedKeys(speedTabId);
     if (subtitles && id && mode!=='error' && Number.isInteger(captionTabId) &&
         (captionTabId!==captionTab || !overlay)) {
       closeOverlay();
@@ -328,7 +386,7 @@ const readxPlayer=(()=>{
       if (type==='seek' && Number.isFinite(value) && duration>0) {
         const fraction=Math.max(0,Math.min(1,value));
         media.currentTime=duration*fraction;
-        if (fraction===1) {media.pause();mode='done';}
+        if (fraction===1) {media.pause();mode='done';releaseSpeedKeys();}
         else if (mode==='done') mode='paused';
       }
     }

@@ -312,6 +312,9 @@
       // A live popup port keeps captions inside the player until this view closes.
       if (extension && state.id && state.mode!=='error' && !popupPort) {
         popupPort=chrome.runtime.connect({name:'readx-popup'});
+        popupPort.onMessage.addListener(message=>{
+          if (message==='refresh' && ['paused','ready','done'].includes(state.mode)) send('state');
+        });
       }
       if (['loading','buffering','playing'].includes(state.mode)) {
         poll=setTimeout(()=>send('state'),state.mode==='playing'?200:500);
@@ -411,7 +414,15 @@
     }
     if (state.controlsOnly) return;
     const copied=await copiedPost();
-    if (!copied || edited || version!==serial || clipboardMode!=='onOpen' || copied===previousId) return;
+    if (copied===undefined || edited || version!==serial || clipboardMode!=='onOpen') return;
+    if (!copied || copied===previousId) {
+      const options={fromClipboard:true,previousId};
+      if (state.mode==='playing') return send('pause',undefined,options);
+      if (state.mode==='paused' || state.mode==='ready' || (copied && state.mode==='done')) {
+        return send('resume',undefined,options);
+      }
+      return;
+    }
     field.value=link(copied);
     selectRate(1);
     paint({mode:'loading',id:copied,subtitles:state.subtitles});
