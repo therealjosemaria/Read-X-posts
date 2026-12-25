@@ -69,11 +69,12 @@ function timer(r,text,rate=1,preparing=false) {
     assert.deepEqual(layers[0],{image:'icons/'+rate+'x-'+size+'.png',x:0,y:0});
     const [,edge,panel,...digits]=layers;
     assert.equal(edge.stroke,'#ffffff');
-    assert.equal(edge.lineWidth,1);
+    assert.ok(edge.lineWidth>0 && edge.lineWidth<=1);
     assert.equal(panel.fill,colors[0]);
     for (const prop of ['x','y','width','height','radius']) assert.equal(panel[prop],edge[prop]);
-    assert.ok(panel.alpha>=.7 && panel.alpha<1 && panel.radius>0);
-    assert.ok(panel.x>=0 && panel.y>8);
+    assert.equal(panel.alpha,1);
+    assert.ok(panel.radius>0 && panel.x>=0);
+    assert.ok(panel.y>=9.5,'the timer must leave the middle of the mark exposed');
     assert.equal(panel.x+panel.width,16);
     assert.equal(panel.y+panel.height,16);
     assert.ok(digits.length);
@@ -121,6 +122,19 @@ test('the countdown tab stays still until the number of digits changes',async()=
     assert.ok(x>initial[index].x && width<initial[index].width);
     assert.equal(x+width,16);
   });
+});
+
+test('minute clocks stay anchored and keep the same width as digits change',async()=>{
+  const r=await setup({mode:'playing',duration:599,position:0});
+  timer(r,'9:59');
+  const initial=r.icons.at(-1);
+  for (const [duration,text] of [[120,'2:00'],[69,'1:09'],[60,'1:00']]) {
+    await r.poll({mode:'playing',position:0,duration});
+    timer(r,text);
+    for (const size of [16,24,32,48]) {
+      assert.deepEqual(r.icons.at(-1)[size].layers[2],initial[size].layers[2]);
+    }
+  }
 });
 
 test('background errors show a private, non-polling badge and a hint to open controls',async()=>{

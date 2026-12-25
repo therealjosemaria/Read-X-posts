@@ -1,4 +1,4 @@
-# Read X posts 0.18.2
+# Read X posts 0.18.3
 
 For an unpacked installation, open chrome://extensions, enable Developer mode and choose **Load unpacked**. Select this folder containing manifest.json. To update an existing copy, replace its files and click **Reload** on the Read X posts card.
 
@@ -10,7 +10,7 @@ For an unpacked installation, open chrome://extensions, enable Developer mode an
 
 The player lets you drag the progress bar, change speed, pause, resume, replay, cancel preparation or stop. **?** opens shortcuts, theme and **Play when ready**. Turn off automatic playback to wait for Play after preparation.
 
-Pin the extension to follow playback from the toolbar. A blue ring spins over the logo until there’s an estimate. Two small labels then overlap opposite corners of the logo. The top left shows your speed. The bottom right counts down preparation time in amber, then listening time in black and white. The clock adjusts to your speed and freezes on pause. Hover for the full time. Stopping or finishing clears both labels.
+Pin the extension to follow playback from the toolbar. A blue ring spins over the logo until there’s an estimate. Two labels sit at opposite corners, leaving the center of the X visible. The top left shows your speed. The bottom right counts down preparation time in amber, then listening time in black and white. The clock adjusts to your speed and freezes on pause. Hover for the full time. Stopping or finishing clears both labels.
 
 | Shortcut | Action |
 | --- | --- |

@@ -84,42 +84,39 @@ function overLogo(images,draw) {
   return imageData;
 }
 
-// Match the speed tab's contrast. A fine white keyline separates each
-// label from the black logo, including on Chrome's dark toolbar.
+// A solid background prevents the sound bars from bleeding into the
+// digits. Both labels share the outer edge and leave the center clear.
 const clockDigits={
-  0:[7,5,5,5,5,7],1:[2,6,2,2,2,7],2:[7,1,1,7,4,7],3:[7,1,3,1,1,7],4:[5,5,5,7,1,1],
-  5:[7,4,7,1,1,7],6:[7,4,7,5,5,7],7:[7,1,1,2,2,2],8:[7,5,7,5,5,7],9:[7,5,5,7,1,7],
-  ':':[0,1,0,0,1,0],s:[0,3,4,2,1,6],m:[0,0,7,7,5,5],h:[4,4,7,5,5,5]
+  0:[7,5,5,5,7],1:[2,6,2,2,7],2:[7,1,7,4,7],3:[7,1,7,1,7],4:[5,5,7,1,1],
+  5:[7,4,7,1,7],6:[7,4,7,5,7],7:[7,1,2,2,2],8:[7,5,7,5,7],9:[7,5,7,1,7],
+  ':':[0,1,0,1,0],s:[0,3,4,2,6],m:[0,0,7,7,5],h:[4,4,7,5,5]
 };
 function drawClock(ctx,size,{text,colors}) {
-  // Cap the width independently of the font. Leave part of the lower
-  // left arm visible and avoid jitter as the seconds change.
-  ctx.font='bold 8.2px Arial, sans-serif';
+  // Reserve a stable width for each digit count. The 1x pixel alphabet
+  // uses a single column for the colon and three for every other glyph.
   const width=size===16 ? text.length*4-1-(text.includes(':')?2:0) :
-    text.length===2 ? 7.5 : text.length===3 ? 11 : 13.5;
-  const left=Math.max(0,14-width);
+    text.length===2 ? 6.5 : text.length===3 ? 9 : 12.5;
+  const left=Math.max(0,(size===16 ? 14 : 14.5)-width);
+  const top=size===16 ? 9.5 : 10;
   ctx.beginPath();
-  ctx.roundRect(left,8.5,16-left,7.5,1.6);
-  ctx.globalAlpha=.8;
+  ctx.roundRect(left,top,16-left,16-top,1.35);
   ctx.strokeStyle='#ffffff';
-  ctx.lineWidth=1;
+  ctx.lineWidth=.8;
   ctx.stroke();
-  ctx.globalAlpha=colors===amber ? .95 : .88;
   ctx.fillStyle=colors.background;
   ctx.fill();
-  ctx.globalAlpha=1;
   ctx.fillStyle=colors.foreground;
   if (size!==16) {
+    ctx.font='bold 7px Arial, sans-serif';
     ctx.textAlign='center';
-    ctx.fillText(text,(16+left)/2,15,width);
+    ctx.fillText(text,(16+left)/2,15.5,width);
     return;
   }
-  // Six solid pixel rows avoid blurred numerals at standard density.
   let x=15-width;
   for (const ch of text) {
     const columns=ch===':'?1:3;
     clockDigits[ch].forEach((bits,y)=>{
-      for (let i=0;i<columns;i++) if (bits & (1<<i)) ctx.fillRect(x+columns-1-i,9+y,1,1);
+      for (let i=0;i<columns;i++) if (bits & (1<<i)) ctx.fillRect(x+columns-1-i,10+y,1,1);
     });
     x+=columns+1;
   }

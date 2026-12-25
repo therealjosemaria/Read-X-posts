@@ -32,7 +32,7 @@ fs.writeFileSync(path.join(out,'../Read-X-posts-icon.png'),renderIcon(512));
 
 for (const rate of ['1','1.2','1.5','2']) {
   for (const size of Object.keys(manifest.action.default_icon)) {
-    const icon=new Resvg(speedSvg(mark,rate,Number(size)),{fitTo:{mode:'width',value:Number(size)}});
+    const icon=new Resvg(speedSvg(rate,Number(size)),{fitTo:{mode:'width',value:Number(size)}});
     fs.writeFileSync(path.join(out,'icons',rate+'x-'+size+'.png'),icon.render().asPng());
   }
 }
