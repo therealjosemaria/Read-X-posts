@@ -13,6 +13,17 @@ const when=href=>'<a role="link" href="'+href+'"><time>1h</time></a>';
 const actions='<div role="group"><div><button data-testid="reply"></button></div></div>';
 const post=(number=id,extra='')=>'<article data-testid="tweet">'+when(link(number))+extra+actions+'</article>';
 
+// The newer Home layout uses an SVG sprite, without test IDs or time elements.
+const icon=name=>'<svg aria-hidden="true"><use href="#icon-'+name+'"></use></svg>';
+const control=name=>'<button aria-label="'+name+'">'+icon(name)+'</button>';
+const spriteActions='<div role="group">'+
+  ['reply','repost','heart'].map(name=>'<div>'+control(name)+'</div>').join('')+
+  '<div>'+control('views')+control('bookmark')+control('share-ios')+'</div></div>';
+const tooltip=(href,key='t1')=>'<span><a data-base-ui-tooltip-trigger id="'+key+'" href="'+href+'">2h</a></span>';
+const profile='<a href="/alice"></a><a href="/alice">Alice</a><a href="/alice">@alice</a>';
+const header=contents=>'<div><div>'+profile+contents+'</div>'+control('more')+'</div>';
+const timelineRow=(head,body='')=>'<article role="none">'+header(head)+body+spriteActions+'</article>';
+
 function setup(t,body=post(),path='/home') {
   const dom=new JSDOM(body,{url:'https://x.com'+path,runScripts:'outside-only'});
   const w=dom.window,doc=w.document;
@@ -323,4 +334,67 @@ test('a clipped speaker moves to the header and stays bound to the correct post'
   assert.deepEqual(r.sent,[{target:'readx',command:{type:'feed',value:id}}]);
   r.route('/messages');
   assert.equal(r.buttons().length,0);
+});
+
+test('the Home speaker uses the outer author link and sprite actions, skipping video controls and quotes',async t=>{
+  const video='<div role="group">'+control('play')+control('volume')+'</div>';
+  const quote='<div><a href="/someone/status/222222">Quoted post</a></div>';
+  const nested='<article><a href="/someone/status/333333">1h</a>'+spriteActions+'</article>';
+  const r=setup(t,timelineRow(tooltip('/alice/status/111111'),video+quote+nested));
+  const row=r.doc.querySelector('article');
+  assert.equal(r.buttons().length,1);
+  const [speaker]=r.buttons();
+  assert.equal(speaker.closest('[role="group"]'),row.lastElementChild);
+  assert.deepEqual(r.sent,[]);
+  await r.fire(speaker);
+  assert.deepEqual(r.sent,[{target:'readx',command:{type:'feed',value:'111111'}}]);
+});
+
+test('a mismatched author, a nested timestamp or an ad body link cannot supply the outer ID',t=>{
+  const nested='<article>'+header(tooltip('/alice/status/222222','t2'))+spriteActions+'</article>';
+  const ad='<div><a href="/alice/status/333333">Visit our post</a></div>';
+  const r=setup(t,timelineRow(tooltip('/other/status/111111'))+
+    timelineRow('',nested)+timelineRow('',ad));
+  assert.equal(r.buttons().length,0);
+  assert.deepEqual(r.sent,[]);
+});
+
+test('a hidden lock sprite in the author header blocks listening, even before a mutation is processed',async t=>{
+  const r=setup(t,timelineRow(icon('lock')+tooltip('/alice/status/111111')));
+  assert.equal(r.buttons().length,0);
+  const marker=r.doc.querySelector('use[href="#icon-lock"]');
+  marker.setAttribute('href','#icon-verified');
+  await tick();
+  assert.equal(r.buttons().length,1);
+  const [speaker]=r.buttons();
+  marker.setAttribute('href','#icon-lock');
+  await r.fire(speaker);
+  await tick();
+  assert.equal(r.buttons().length,0);
+  assert.deepEqual(r.sent,[]);
+});
+
+test('late Home headers and recycled sprite rows bind one speaker to the current ID',async t=>{
+  const r=setup(t,'');
+  r.doc.body.insertAdjacentHTML('beforeend','<article role="none"><article>'+spriteActions+'</article></article>');
+  await tick();
+  assert.equal(r.buttons().length,0);
+  const row=r.doc.querySelector('article');
+  row.insertAdjacentHTML('afterbegin',header(tooltip('/alice/status/111111')));
+  await tick();
+  assert.equal(r.buttons().length,0);
+  row.insertAdjacentHTML('beforeend',spriteActions);
+  await tick();
+  assert.equal(r.buttons().length,1);
+  const [old]=r.buttons();
+  row.querySelector('#t1').href='/alice/status/444444';
+  await r.fire(old);
+  row.lastElementChild.outerHTML=spriteActions;
+  await tick();
+  assert.deepEqual(r.sent,[]);
+  assert.equal(r.buttons().length,1);
+  const [current]=r.buttons();
+  assert.equal(current.closest('[role="group"]'),row.lastElementChild);
+  await r.fire(current);
+  assert.deepEqual(r.sent,[{target:'readx',command:{type:'feed',value:'444444'}}]);
 });

@@ -7,13 +7,13 @@ Click the speaker beside Share on X Home to hear one public post. You can also l
   <img src="docs/playback.png" width="49%" alt="Dark theme with playback in progress at 1.5 times normal speed">
 </p>
 
-**Version 0.17.1** · [Build the extension](#build-from-source) to try it in Chrome. The build includes the model, voice and US English pronunciation data. [Third-party notices](THIRD_PARTY_NOTICES.md) cover the packaged components.
+**Version 0.17.2** · [Build the extension](#build-from-source) to try it in Chrome. The build includes the model, voice and US English pronunciation data. [Third-party notices](THIRD_PARTY_NOTICES.md) cover the packaged components.
 
 **On X Home, click the speaker beside Share.** The selected post starts preparing in the background. Click the same control to pause, resume or replay. Choose a different post to switch immediately. If **Play when ready** is off, click the play triangle when preparation finishes. A red retry icon means the lookup or playback failed.
 
-The speaker works without clipboard access. Hovering over it briefly loads local pronunciation files. Only clicking starts a post lookup. The reader skips embedded quotes and posts with recognized protected-account markers. If X uses a different layout, look for the speaker beside the author.
+The speaker works without clipboard access. Hovering over it briefly loads local pronunciation files. Only clicking starts a post lookup. The reader skips embedded quotes and posts with recognized protected-account markers. The speaker also works on the newer Home layout with compact timestamps and grouped icons. If the row is too narrow, look beside the author. Rows without a clear post link are skipped.
 
-**Missing speakers after installing or updating?** Refresh the X tab with **⌘R** on Mac or **Ctrl+R** on Windows or Linux. Switching views within X can leave the old page loaded. In Chrome 127 or later, right-click the extension icon and choose **Show player** on Home to recheck the buttons. The player distinguishes a missing page script from a connected timeline with no supported posts. In **chrome://extensions → Read X posts → Details**, check that the active copy is 0.17.1 and has access to **x.com**. Reload Home after changing access. The toolbar also works with a copied public link.
+**Missing speakers after installing or updating?** Refresh the X tab with **⌘R** on Mac or **Ctrl+R** on Windows or Linux. Switching views within X can leave the old page loaded. In Chrome 127 or later, right-click the extension icon and choose **Show player** on Home to recheck the buttons. The player distinguishes a missing page script from a connected timeline with no supported posts. In **chrome://extensions → Read X posts → Details**, check that the active copy is 0.17.2 and has access to **x.com**. Reload Home after changing access. The toolbar also works with a copied public link.
 
 [See the speaker in a sample timeline](docs/home.png)
 

@@ -1,12 +1,12 @@
-# Read X posts 0.17.1
+# Read X posts 0.17.2
 
 Open chrome://extensions, enable Developer mode and choose Load unpacked. Select this folder containing manifest.json. To update an existing copy, replace its files and click Reload on the **Read X posts** card.
 
 **On X Home, click the speaker beside Share.** The selected post starts preparing in the background. Click the same control to pause, resume or replay. Choose a different post to switch immediately. If **Play when ready** is off, click the play triangle when preparation finishes. A red retry icon means the lookup or playback failed.
 
-The speaker works without clipboard access. Hovering over it briefly loads local pronunciation files. Only clicking starts a post lookup. The reader skips embedded quotes and posts with recognized protected-account markers. If X uses a different layout, look for the speaker beside the author.
+The speaker works without clipboard access. Hovering over it briefly loads local pronunciation files. Only clicking starts a post lookup. The reader skips embedded quotes and posts with recognized protected-account markers. The speaker also works on the newer Home layout with compact timestamps and grouped icons. If the row is too narrow, look beside the author. Rows without a clear post link are skipped.
 
-**Missing speakers after installing or updating?** Refresh the X tab with **⌘R** on Mac or **Ctrl+R** on Windows or Linux. Switching views within X can leave the old page loaded. In Chrome 127 or later, right-click the extension icon and choose **Show player** on Home to recheck the buttons. The player distinguishes a missing page script from a connected timeline with no supported posts. In **chrome://extensions → Read X posts → Details**, check that the active copy is 0.17.1 and has access to **x.com**. Reload Home after changing access. The toolbar also works with a copied public link.
+**Missing speakers after installing or updating?** Refresh the X tab with **⌘R** on Mac or **Ctrl+R** on Windows or Linux. Switching views within X can leave the old page loaded. In Chrome 127 or later, right-click the extension icon and choose **Show player** on Home to recheck the buttons. The player distinguishes a missing page script from a connected timeline with no supported posts. In **chrome://extensions → Read X posts → Details**, check that the active copy is 0.17.2 and has access to **x.com**. Reload Home after changing access. The toolbar also works with a copied public link.
 
 **Or copy a public X post link and left-click the toolbar icon.** On a fresh install in Chrome 127 or later, allow Chrome’s clipboard request to start listening without opening the player. If you decline, you can still paste manually. The amber countdown shows preparation time and the blue countdown shows listening time left.
 

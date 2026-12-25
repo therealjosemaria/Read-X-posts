@@ -4,11 +4,12 @@
   if (globalThis.readxControls) return;
   const controls=globalThis.readxControls=Object.create(null);
   if (window!==window.top || location.origin!=='https://x.com') return;
-  const tweet='[data-testid="tweet"],[data-testid="post"],article[role="article"]';
+  const tweet='[data-testid="tweet"],[data-testid="post"],article[role="article"],article[role="none"]';
   const excluded='dialog,[role="dialog"],[aria-modal="true"],[data-testid="quoteTweet"],[data-testid="tweetText"],[data-testid="card.wrapper"]';
-  const embedded=excluded+',[role="link"]:not(a)';
+  const embedded=excluded+',article,[role="link"]:not(a)';
   const author='[data-testid="User-Name"]';
-  const locked='[data-testid="icon-lock"],[aria-label="Protected account" i]';
+  const locked='[data-testid="icon-lock"],[aria-label="Protected account" i],use[href^="#icon-lock"],use[href="#icon-protected"]';
+  const timestamp='a[data-base-ui-tooltip-trigger][href*="/status/"]';
   const actions=['reply','retweet','unretweet','like','unlike','bookmark','removeBookmark','share']
     .map(name=>'[data-testid="'+name+'"]').join(',');
   const posts=new Map();
@@ -21,6 +22,33 @@
     const id=/^(?:https:\/\/(?:x|twitter)\.com)?\/(?:[a-z0-9_]{1,15}|i\/web)\/status\/([0-9]{2,20})\/?(?:[?#][^\s]*)?$/i.exec(href)?.[1];
     if (valid(id)) return id;
   }
+
+  // The newer Home layout has no test IDs or <time>. Its timestamp and
+  // profile links share an author block. Body links can also point to posts.
+  function profileHeader(link,post,own) {
+    if (!link.matches(timestamp)) return;
+    const header=link.closest('div');
+    if (!header || header===post || !post.contains(header)) return;
+    const profile=link.pathname.split('/status/')[0].toLowerCase();
+    for (const anchor of header.querySelectorAll('a[href]')) {
+      if (anchor.origin===location.origin && anchor.pathname.toLowerCase()===profile && own(anchor)) return header;
+    }
+  }
+
+  // Match two native controls in the same group without relying on the
+  // language of the labels. The icons themselves are hidden from screen readers.
+  function iconRow(post,own) {
+    for (const icon of post.querySelectorAll('button use[href="#icon-reply"]')) {
+      const reply=icon.closest('button');
+      const group=reply.closest('[role="group"],[role="toolbar"]');
+      if (!group || !post.contains(group) || !own(reply)) continue;
+      for (const other of group.querySelectorAll('button use[href^="#icon-share"],button use[href^="#icon-repost"]')) {
+        const button=other.closest('button');
+        if (button!==reply && button.closest('[role="group"],[role="toolbar"]')===group && own(button)) return group;
+      }
+    }
+  }
+
   // Use the outer post's controls, never a player toolbar or a quoted card.
   // X sometimes omits the group role. In that case two independent native
   // actions must share a container inside the post.
@@ -48,19 +76,25 @@
     }
     // A timestamp can be plain text instead of a time element. Accept that
     // only in the author header. Ignore unrelated dates and ambiguous IDs.
-    let id,header;
+    let id,header,needsIcons=false;
     for (const link of post.querySelectorAll('a[href*="/status/"]')) {
       if (!own(link)) continue;
-      const name=link.closest(author);
-      if (!name && !link.querySelector('time')) continue;
       const candidate=permalink(link);
       if (!candidate) continue;
+      let name=link.closest(author);
+      if (!name && !link.querySelector('time')) {
+        name=profileHeader(link,post,own);
+        if (!name) continue;
+        if (name.matches(locked) || name.querySelector(locked)) return;
+        needsIcons=true;
+      }
       if (id && id!==candidate) return;
       id=candidate;
       if (name && post.contains(name)) header=name;
     }
     if (!id) return;
-    const group=actionRow(post,own);
+    const group=actionRow(post,own) || iconRow(post,own);
+    if (needsIcons && !group) return;
     if (header?.closest('a,button')) header=undefined;
     if (group || header) return {group:group || header,header,id};
   }
@@ -216,7 +250,7 @@
     if (home) {
       document.adoptedStyleSheets.push(skin);
       document.querySelectorAll(tweet).forEach(reconcile);
-      observer.observe(document,{childList:true,subtree:true,attributeFilter:['href','role','data-testid','aria-modal','aria-label','hidden','inert','aria-hidden']});
+      observer.observe(document,{childList:true,subtree:true,attributeFilter:['href','role','data-testid','data-base-ui-tooltip-trigger','aria-modal','aria-label','hidden','inert','aria-hidden']});
     } else {
       observer.disconnect();
       sizes?.disconnect();
@@ -238,7 +272,7 @@
     }
     for (const change of changes) {
       const target=change.target;
-      if (change.attributeName==='aria-label' && !target.closest(author)) continue;
+      if (change.attributeName==='aria-label' && !target.closest(author) && !target.closest('div')?.querySelector(timestamp)) continue;
       const post=target.closest?.(tweet);
       if (post) dirty.add(post);
       if (change.type==='attributes' && !['href','aria-label'].includes(change.attributeName)) collect(target);
