@@ -4,37 +4,87 @@
   if (globalThis.readxControls) return;
   const controls=globalThis.readxControls=Object.create(null);
   if (window!==window.top || location.origin!=='https://x.com') return;
-  const tweet='article[data-testid="tweet"]';
-  const excluded='dialog,[role="dialog"],[aria-modal="true"],[data-testid="quoteTweet"],[data-testid="tweetText"],[role="link"]:not(a)';
+  const tweet='[data-testid="tweet"],[data-testid="post"],article[role="article"]';
+  const excluded='dialog,[role="dialog"],[aria-modal="true"],[data-testid="quoteTweet"],[data-testid="tweetText"],[data-testid="card.wrapper"]';
+  const embedded=excluded+',[role="link"]:not(a)';
   const author='[data-testid="User-Name"]';
   const locked='[data-testid="icon-lock"],[aria-label="Protected account" i]';
-  const actions='[data-testid="reply"],[data-testid="retweet"],[data-testid="unretweet"],[data-testid="like"],[data-testid="unlike"]';
+  const actions=['reply','retweet','unretweet','like','unlike','bookmark','removeBookmark','share']
+    .map(name=>'[data-testid="'+name+'"]').join(',');
   const posts=new Map();
   let home=false,selected='',mode='idle',revision=0,hover,lastWarm=-Infinity;
-  const onHome=()=>location.pathname==='/home' || location.pathname==='/home/';
+  const onHome=()=>['/','/home','/home/'].includes(location.pathname);
   const valid=id=>typeof id==='string' && /^[1-9][0-9]{1,19}$/.test(id) && BigInt(id)<=18446744073709551615n;
 
-  // Only the outer post's timestamp supplies an ID. Ignore embedded posts,
-  // quoted cards, links in the post body, and unrelated groups of controls.
-  function locate(post) {
-    if (!post.isConnected || !post.matches(tweet) || post.parentElement?.closest(tweet+','+excluded)) return;
-    const own=node=>node.closest(tweet+','+excluded)===post;
-    for (const name of post.querySelectorAll(author)) {
-      if (own(name) && (name.matches(locked) || Array.from(name.querySelectorAll(locked)).some(own))) return;
+  function permalink(link) {
+    const href=link.getAttribute('href');
+    const id=/^(?:https:\/\/(?:x|twitter)\.com)?\/(?:[a-z0-9_]{1,15}|i\/web)\/status\/([0-9]{2,20})\/?(?:[?#][^\s]*)?$/i.exec(href)?.[1];
+    if (valid(id)) return id;
+  }
+  // Use the outer post's controls, never a player toolbar or a quoted card.
+  // X sometimes omits the group role. In that case two independent native
+  // actions must share a container inside the post.
+  function actionRow(post,own) {
+    const buttons=Array.from(post.querySelectorAll(actions)).filter(own);
+    for (const action of buttons) {
+      const group=action.closest('[role="group"],[role="toolbar"]');
+      if (group && group!==post && post.contains(group)) return group;
     }
-    const time=Array.from(post.querySelectorAll('a[href] time')).find(own);
-    const href=time?.closest('a[href]')?.getAttribute('href');
-    const id=/^(?:https:\/\/x\.com)?\/(?:[a-z0-9_]{1,15}|i\/web)\/status\/([0-9]{2,20})\/?(?:[?#][^\s]*)?$/i.exec(href)?.[1];
-    if (!valid(id)) return;
-    for (const action of post.querySelectorAll(actions)) {
-      const group=action.closest('[role="group"]');
-      if (group && post.contains(group) && own(action)) return {group,id};
+    for (const action of buttons) {
+      for (let row=action.parentElement;row && row!==post;row=row.parentElement) {
+        if (row.querySelector(author+',time,[data-testid="tweetText"]')) break;
+        if (buttons.some(other=>other.dataset.testid!==action.dataset.testid && row.contains(other))) return row;
+      }
     }
   }
+
+  function locate(post) {
+    if (!post.isConnected || !post.matches(tweet) || post.parentElement?.closest(tweet+','+excluded)) return;
+    const own=node=>node.closest(tweet+','+embedded)===post && !node.closest('[hidden],[inert],[aria-hidden="true"]');
+    // Protection can be marked on a hidden or link-wrapped icon. Never
+    // require the icon itself to be visible to suppress the speaker.
+    for (const name of post.querySelectorAll(author)) {
+      if (name.closest(tweet+','+embedded)===post && (name.matches(locked) || name.querySelector(locked))) return;
+    }
+    // A timestamp can be plain text instead of a time element. Accept that
+    // only in the author header. Ignore unrelated dates and ambiguous IDs.
+    let id,header;
+    for (const link of post.querySelectorAll('a[href*="/status/"]')) {
+      if (!own(link)) continue;
+      const name=link.closest(author);
+      if (!name && !link.querySelector('time')) continue;
+      const candidate=permalink(link);
+      if (!candidate) continue;
+      if (id && id!==candidate) return;
+      id=candidate;
+      if (name && post.contains(name)) header=name;
+    }
+    if (!id) return;
+    const group=actionRow(post,own);
+    if (header?.closest('a,button')) header=undefined;
+    if (group || header) return {group:group || header,header,id};
+  }
+
+  // A fixed-width action row can clip its last control. Move our own button
+  // to the header instead of resizing or hiding X's native controls.
+  const sizes=globalThis.ResizeObserver && new ResizeObserver(changes=>{
+    for (const {target} of changes) {
+      const entry=posts.get(target.closest(tweet));
+      if (entry?.group!==target || !entry.header?.isConnected) continue;
+      const row=target.getBoundingClientRect();
+      const icon=entry.path.getBoundingClientRect();
+      if (row.width && (icon.left<row.left || icon.right>row.right)) {
+        sizes.unobserve(target);
+        entry.host=entry.header;
+        entry.host.append(entry.button);
+      }
+    }
+  });
 
   const skin=new CSSStyleSheet();
   skin.replaceSync([
     'button[data-readx-listen]{all:unset;display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;margin-block:-7px;margin-inline:2px -7px;border-radius:50%;cursor:pointer;color:#657786;transition:background-color .15s,color .15s}',
+    '[data-testid="User-Name"] > button[data-readx-listen]{vertical-align:middle;margin-inline:2px}',
     'button[data-readx-listen]:is(:hover,:focus-visible){background:rgba(29,155,240,.1);color:#1d9bf0}',
     'button[data-readx-listen]:focus-visible{outline:2px solid #1d9bf0;outline-offset:1px}',
     'button[data-readx-listen]:is([aria-busy], [data-readx-listen=playing]){color:#1d9bf0}',
@@ -74,6 +124,13 @@
   }
   chrome.runtime.onMessage.addListener((message,sender,reply)=>{
     if (sender.id!==chrome.runtime.id) return;
+    if (message.target==='readx-home') {
+      // Show player can repair a missed navigation or a detached action row.
+      // Report only whether controls exist. No links, counts or post text.
+      if (!route() && home) document.querySelectorAll(tweet).forEach(reconcile);
+      reply(home && !posts.size ? 'no-speakers' : true);
+      return;
+    }
     if (message.target==='readx-controls' && ['speedKeys','overlay'].includes(message.type) &&
         typeof controls[message.type]==='function') {
       controls[message.type]();
@@ -87,7 +144,7 @@
     clearTimeout(hover);
     hover=undefined;
   }
-  function makeButton(post,id,group) {
+  function makeButton(post,{id,group,header}) {
     const button=document.createElement('button');
     button.type='button';
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -102,9 +159,9 @@
     button.append(svg);
     // A recycled article can change between the event and the observer callback.
     function current() {
-      if (!onHome() || !button.isConnected || button.parentElement!==group) return false;
+      if (!onHome() || !button.isConnected || button.parentElement!==entry.host) return false;
       const live=locate(post);
-      return live?.id===id && live.group===group;
+      return live?.id===id && live.group===group && live.header===header;
     }
     button.addEventListener('mouseenter',event=>{
       if (!event.isTrusted || performance.now()-lastWarm<30000) return;
@@ -131,24 +188,27 @@
     for (const key of ['keydown','keyup']) button.addEventListener(key,event=>{
       if (event.key==='Enter' || event.key===' ') event.stopPropagation();
     });
-    const entry={id,button,path};
+    const entry={id,button,path,group,header,host:group};
     posts.set(post,entry);
     draw(entry);
     group.append(button);
+    if (header && header!==group) sizes?.observe(group);
   }
   function reconcile(post) {
     const prior=posts.get(post);
     const place=locate(post);
     // A cloned row can contain a copy of the icon without its listeners.
     if (place) {
-      for (const button of place.group.querySelectorAll(':scope > button[data-readx-listen]')) {
-        if (button!==prior?.button) button.remove();
+      for (const button of post.querySelectorAll('button[data-readx-listen]')) {
+        if (button!==prior?.button && button.closest(tweet)===post) button.remove();
       }
     }
-    if (place && prior?.id===place.id && prior.button.parentElement===place.group) return;
+    if (place && prior?.id===place.id && prior.group===place.group && prior.header===place.header &&
+        prior.button.parentElement===prior.host) return;
+    if (prior) sizes?.unobserve(prior.group);
     prior?.button.remove();
     posts.delete(post);
-    if (place) makeButton(post,place.id,place.group);
+    if (place) makeButton(post,place);
   }
   function route() {
     if (home===onHome()) return false;
@@ -156,9 +216,10 @@
     if (home) {
       document.adoptedStyleSheets.push(skin);
       document.querySelectorAll(tweet).forEach(reconcile);
-      observer.observe(document,{childList:true,subtree:true,attributeFilter:['href','role','data-testid','aria-modal','aria-label']});
+      observer.observe(document,{childList:true,subtree:true,attributeFilter:['href','role','data-testid','aria-modal','aria-label','hidden','inert','aria-hidden']});
     } else {
       observer.disconnect();
+      sizes?.disconnect();
       cancelHover();
       document.adoptedStyleSheets=document.adoptedStyleSheets.filter(sheet=>sheet!==skin);
       for (const {button} of posts.values()) button.remove();
@@ -180,7 +241,7 @@
       if (change.attributeName==='aria-label' && !target.closest(author)) continue;
       const post=target.closest?.(tweet);
       if (post) dirty.add(post);
-      if (['role','data-testid','aria-modal'].includes(change.attributeName)) collect(target);
+      if (change.type==='attributes' && !['href','aria-label'].includes(change.attributeName)) collect(target);
       for (const node of change.addedNodes) collect(node);
     }
     for (const post of posts.keys()) if (!post.isConnected || !post.matches(tweet)) dirty.add(post);

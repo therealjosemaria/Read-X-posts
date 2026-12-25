@@ -198,3 +198,26 @@ test('older Chrome retains a native popup and does not register an unavailable m
     assert.equal((await r.send({type:'state',opening:true})).controlsOnly,false);
   }
 });
+
+test('Show player forwards the Home tab ID once without querying other tabs or reading the clipboard',async()=>{
+  const r=setup();
+  const opening={type:'state',opening:true};
+  for (const path of ['/','/?ref=test','/home','/home/','/home?tab=following','/home#test']) {
+    r.menuClick({menuItemId:'show-player'},{...tab,url:'https://x.com'+path});
+    const first=await r.send(opening);
+    assert.equal(first.homeTabId,tab.id);
+    assert.equal((await r.send(opening)).homeTabId,undefined);
+    assert.ok(!JSON.stringify(first).includes('https://'));
+  }
+  for (const url of ['https://x.com/messages','https://x.com/home/extra','https://x.com.example.com/home',
+    'https://example.com/home','http://x.com/home',undefined]) {
+    r.menuClick({menuItemId:'show-player'},{...tab,url});
+    assert.equal((await r.send(opening)).homeTabId,undefined);
+  }
+  r.menuClick({menuItemId:'show-player'},{...tab,url:'https://x.com/home'});
+  r.timers.at(-1).fn();
+  assert.equal((await r.send(opening)).homeTabId,undefined);
+  assert.equal(r.reads(),0);
+  assert.equal(r.documents.length,0);
+  assert.deepEqual(r.requests,[]);
+});

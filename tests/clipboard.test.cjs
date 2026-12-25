@@ -7,7 +7,7 @@ const src=file=>fs.readFileSync(require.resolve('../src/extension/'+file),'utf8'
 const link='https://x.com/example/status/123456789?s=20';
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
-async function setup(t,{clipboard=()=>link,popup=true,state={mode:'idle'},storage=new Map([['readx.clipboardMode','onOpen']]),allow=true}={}) {
+async function setup(t,{clipboard=()=>link,popup=true,sendToTab,state={mode:'idle'},storage=new Map([['readx.clipboardMode','onOpen']]),allow=true}={}) {
   const dom=new JSDOM(src('reader.html'),{url:'chrome-extension://readx/reader.html',runScripts:'outside-only'});
   const w=dom.window,doc=w.document;
   t.after(()=>w.close());
@@ -33,7 +33,7 @@ async function setup(t,{clipboard=()=>link,popup=true,state={mode:'idle'},storag
       }
     },
     extension:{getViews:({type})=>popup && type==='popup'?[w]:[]},
-    tabs:{async query(query){queries.push({...query});return [{id:42}];}},
+    tabs:{sendMessage:sendToTab,async query(query){queries.push({...query});return [{id:42}];}},
     scripting:{async executeScript(options){injections.push(structuredClone(options));}},
     runtime:{connect:()=>({onMessage:{addListener(fn){notify=fn;}},disconnect(){}}),sendMessage:async ({command})=>{
       calls.push(command.type);
@@ -994,5 +994,27 @@ test('older toolbar popups replace any current post only for a new, supported po
         assert.equal(p.doc.querySelector('#speedChoices [aria-pressed=true]').value,'2');
       }
     }
+  }
+});
+
+test('only an unresponsive X Home tab gets the refresh hint, with no navigation or new grant',async t=>{
+  for (const scenario of ['missing','loaded','no-speakers','unrelated']) {
+    const probes=[];
+    const p=await setup(t,{state:{mode:'idle',controlsOnly:true,homeTabId:scenario==='unrelated'?undefined:42},
+      async sendToTab(...args) {
+        probes.push(structuredClone(args));
+        if (scenario==='missing') throw Error('Receiving end does not exist.');
+        if (scenario==='no-speakers') return 'no-speakers';
+        return true;
+      }});
+    const hint=p.doc.getElementById('homeHint');
+    assert.equal(hint.hidden,scenario==='loaded' || scenario==='unrelated');
+    if (scenario==='no-speakers') assert.match(hint.textContent,/Connected to X Home/);
+    if (scenario==='missing') assert.match(hint.textContent,/Refresh X Home/);
+    assert.deepEqual(probes,scenario==='unrelated'?[]:[[42,{target:'readx-home'},{frameId:0}]]);
+    assert.deepEqual(p.queries,[]);
+    assert.deepEqual(p.requests,[]);
+    assert.deepEqual(p.injections,[]);
+    assert.equal(p.reads(),0);
   }
 });

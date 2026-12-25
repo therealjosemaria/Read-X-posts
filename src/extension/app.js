@@ -448,9 +448,23 @@
     paint({mode:'loading',id:copied,subtitles:state.subtitles});
     await send('play',copied,{fromClipboard:true,previousId});
   }
+  // Installing or reloading an extension leaves already-open tabs without
+  // the new content script. Never reload the page or discard a draft for them.
+  async function checkHome(tabId) {
+    const hint=el('homeHint');
+    try {
+      const result=await chrome.tabs.sendMessage(tabId,{target:'readx-home'},{frameId:0});
+      if (result===true) return;
+      if (result==='no-speakers') {
+        hint.textContent='Connected to X Home. No supported posts detected yet. You can still paste a public post link.';
+      }
+    } catch {} // No receiver until the user refreshes or allows site access.
+    hint.hidden=false;
+  }
   async function start() {
     field.focus();
     await send('state',undefined,{opening:true});
+    if (extension && Number.isInteger(state.homeTabId)) checkHome(state.homeTabId);
     if (edited) return;
     if (state.pasteId) return fillOnly(state.pasteId);
     if (state.id) {

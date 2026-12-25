@@ -21,6 +21,14 @@ function setup(t,body=post(),path='/home') {
   w.navigation=new w.EventTarget();
   doc.adoptedStyleSheets=[];
   w.CSSStyleSheet.prototype.replaceSync=function(css){this.css=css;};
+  const watched=new Set();
+  let resize;
+  w.ResizeObserver=class {
+    constructor(fn){resize=fn;}
+    observe(target){watched.add(target);}
+    unobserve(target){watched.delete(target);}
+    disconnect(){watched.clear();}
+  };
   let now=0,receive,respond=()=>({mode:'loading'});
   const sent=[],timers=new Map(),handlers=new WeakMap();
   w.performance.now=()=>now;
@@ -57,7 +65,7 @@ function setup(t,body=post(),path='/home') {
     w.navigation.dispatchEvent(new w.Event('currententrychange'));
   }
   w.eval(source);
-  return {w,doc,sent,advance,fire,message,route,buttons:()=>[...doc.querySelectorAll(selector)],
+  return {w,doc,sent,advance,fire,message,route,watched,resize,buttons:()=>[...doc.querySelectorAll(selector)],
     reply:fn=>{respond=fn;},status:(id,mode)=>message({target:'readx-feed',id,mode})};
 }
 
@@ -223,4 +231,96 @@ test('warmup needs a sustained trusted hover, shares a cooldown and sends no ID 
   r.fire(r.buttons()[1],'mouseenter');
   r.advance(400);
   assert.deepEqual(r.sent.at(-1),warm);
+});
+
+test('the root timeline and Home survive navigation with alternate post and permalink markup',async t=>{
+  const markup='<div role="link"><div data-testid="tweet" role="article">'+
+    when('/events/today')+'<div data-testid="User-Name"><a href="'+link(id)+'?s=20"><span>2h</span></a></div>'+
+    '<div role="toolbar"><button data-testid="like"></button></div></div></div>';
+  const r=setup(t,markup,'/?ref=timeline');
+  assert.equal(r.buttons().length,1);
+  const [speaker]=r.buttons();
+  assert.equal(speaker.parentElement.getAttribute('role'),'toolbar');
+  await r.fire(speaker);
+  assert.equal(r.sent[0].command.value,id);
+  r.route('/notifications');
+  assert.equal(r.buttons().length,0);
+  r.route('/home');
+  assert.equal(r.buttons().length,1);
+  r.route('/messages');
+  assert.equal(r.buttons().length,0);
+  assert.equal(r.sent.length,1);
+});
+
+test('skip unrelated dates and hidden toolbars, and recognize a row of distinct native actions',async t=>{
+  const controls='<div class="toolbar"><div><button data-testid="reply"></button></div>'+
+    '<div><button data-testid="like"></button></div></div>';
+  const r=setup(t,'<article data-testid="tweet">'+when('/event/date')+when(link(id))+
+    '<div hidden>'+actions+'</div>'+controls+'</article>');
+  assert.equal(r.buttons().length,1);
+  assert.equal(r.buttons()[0].parentElement.className,'toolbar');
+  r.doc.querySelector('[hidden]').hidden=false;
+  await tick();
+  assert.equal(r.buttons().length,1);
+  assert.equal(r.buttons()[0].parentElement.getAttribute('role'),'group');
+  r.doc.querySelector('[role=group]').setAttribute('aria-hidden','true');
+  await tick();
+  assert.equal(r.buttons()[0].parentElement.className,'toolbar');
+  assert.deepEqual(r.sent,[]);
+});
+
+test('the author header is a fallback only for a single canonical post link',async t=>{
+  const header='<div data-testid="User-Name"><a href="https://twitter.com/author/status/'+id+'">2h</a></div>';
+  const article=body=>'<article role="article">'+body+'</article>';
+  const r=setup(t,article(header)+article(header+when(link(second)))+
+    article('<div data-testid="tweetText">'+header+'</div>')+
+    article('<div data-testid="quoteTweet">'+header+'</div>')+
+    article('<div role="link">'+header+'</div>'));
+  assert.equal(r.buttons().length,1);
+  const [button]=r.buttons();
+  assert.equal(button.parentElement.dataset.testid,'User-Name');
+  await r.fire(button);
+  assert.equal(r.sent[0].command.value,id);
+  button.parentElement.insertAdjacentHTML('afterbegin','<div role="link"><svg aria-hidden="true" data-testid="icon-lock"></svg></div>');
+  await r.fire(button);
+  await tick();
+  assert.equal(r.buttons().length,0);
+  assert.equal(r.sent.length,1);
+});
+
+test('Show player rechecks Home locally and acknowledges without returning a post ID',async t=>{
+  const r=setup(t,post());
+  const [button]=r.buttons();
+  button.remove();
+  assert.equal(r.message({target:'readx-home'},'other'),undefined);
+  assert.equal(r.buttons().length,0);
+  assert.equal(r.message({target:'readx-home'}),true);
+  assert.equal(r.buttons().length,1);
+  await tick();
+  assert.equal(r.buttons().length,1);
+  r.doc.querySelector('article').remove();
+  await tick();
+  assert.equal(r.message({target:'readx-home'}),'no-speakers');
+  assert.deepEqual(r.sent,[]);
+});
+
+test('a clipped speaker moves to the header and stays bound to the correct post',async t=>{
+  const r=setup(t,'<article data-testid="tweet"><div data-testid="User-Name">'+when(link(id))+'</div>'+actions+'</article>');
+  const [button]=r.buttons(),row=button.parentElement;
+  assert.ok(r.watched.has(row));
+  row.getBoundingClientRect=()=>({left:0,right:300,width:300});
+  const icon=button.querySelector('path');
+  icon.getBoundingClientRect=()=>({left:280,right:298});
+  r.resize([{target:row}]);
+  assert.equal(button.parentElement,row);
+  icon.getBoundingClientRect=()=>({left:295,right:313});
+  r.resize([{target:row}]);
+  await tick();
+  assert.equal(button.parentElement.dataset.testid,'User-Name');
+  assert.equal(r.buttons().length,1);
+  assert.equal(r.watched.size,0);
+  await r.fire(button);
+  assert.deepEqual(r.sent,[{target:'readx',command:{type:'feed',value:id}}]);
+  r.route('/messages');
+  assert.equal(r.buttons().length,0);
 });

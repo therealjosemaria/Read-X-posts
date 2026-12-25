@@ -185,7 +185,7 @@ async function clipboardAction(command) {
 // installs. Leave the manifest popup in place there.
 const directToolbar=!!chrome.action.openPopup &&
   Number(/Chrome\/(\d+)/.exec(globalThis.navigator?.userAgent)?.[1])>=127;
-let openingPlayer;
+let openingPlayer,homeTab;
 function showPlayer(windowId) {
   if (openingPlayer) return openingPlayer;
   openingPlayer=(async()=>{
@@ -261,7 +261,15 @@ if (directToolbar) {
     chrome.contextMenus.create({id:'show-player',title:'▶\uFE0E\u2002Show player',contexts:['action']});
   });
   chrome.contextMenus.onClicked.addListener(({menuItemId},tab)=>{
-    if (menuItemId==='show-player') showPlayer(tab?.windowId).catch(()=>{});
+    if (menuItemId!=='show-player') return;
+    // Use the tab Chrome already supplied for this explicit menu action.
+    // Only the numeric target survives until the popup connects.
+    homeTab=undefined;
+    if (Number.isInteger(tab?.id) && /^https:\/\/x\.com\/(?:home\/?)?(?:[?#]|$)/.test(tab.url)) {
+      const current=homeTab={id:tab.id};
+      setTimeout(()=>{if (homeTab===current) homeTab=undefined;},5000);
+    }
+    showPlayer(tab?.windowId).catch(()=>{});
   });
 }
 
@@ -337,8 +345,10 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   }
   if (type==='state' && message.command.opening && sender.url===chrome.runtime.getURL('reader.html')) {
     const pasteId=pendingFill?.id;
+    const homeTabId=homeTab?.id;
+    homeTab=undefined;
     pendingFill=null;
-    enqueue(message.command,state=>reply({...state,pasteId,controlsOnly:directToolbar}));
+    enqueue(message.command,state=>reply({...state,pasteId,homeTabId,controlsOnly:directToolbar}));
     return true;
   }
   if (['play','stop','cancelPaste'].includes(type)) {

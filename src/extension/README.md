@@ -1,10 +1,12 @@
-# Read X posts 0.17.0
+# Read X posts 0.17.1
 
 Open chrome://extensions, enable Developer mode and choose Load unpacked. Select this folder containing manifest.json. To update an existing copy, replace its files and click Reload on the **Read X posts** card.
 
 **On X Home, click the speaker beside Share.** The selected post starts preparing in the background. Click the same control to pause, resume or replay. Choose a different post to switch immediately. If **Play when ready** is off, click the play triangle when preparation finishes. A red retry icon means the lookup or playback failed.
 
-The speaker works without clipboard access. Hovering over it briefly loads local pronunciation files. Only clicking starts a post lookup. The reader skips embedded quotes and posts with recognized protected-account markers. If the button is missing, try the toolbar with a public link.
+The speaker works without clipboard access. Hovering over it briefly loads local pronunciation files. Only clicking starts a post lookup. The reader skips embedded quotes and posts with recognized protected-account markers. If X uses a different layout, look for the speaker beside the author.
+
+**Missing speakers after installing or updating?** Refresh the X tab with **⌘R** on Mac or **Ctrl+R** on Windows or Linux. Switching views within X can leave the old page loaded. In Chrome 127 or later, right-click the extension icon and choose **Show player** on Home to recheck the buttons. The player distinguishes a missing page script from a connected timeline with no supported posts. In **chrome://extensions → Read X posts → Details**, check that the active copy is 0.17.1 and has access to **x.com**. Reload Home after changing access. The toolbar also works with a copied public link.
 
 **Or copy a public X post link and left-click the toolbar icon.** On a fresh install in Chrome 127 or later, allow Chrome’s clipboard request to start listening without opening the player. If you decline, you can still paste manually. The amber countdown shows preparation time and the blue countdown shows listening time left.
 
@@ -30,7 +32,7 @@ When you start a new post, FxTwitter receives the post number and sees your IP a
 
 FxTwitter can use X’s translation or another translation service, so wording may differ from **Show translation** on X. Very short or mixed-language posts can be hard to identify. A translated caption cannot stand in for an entire attached article. The reader can still read English articles.
 
-**Why does Chrome say “read and change your data”?** The extension adds a button to post action rows on X Home. Its page script is limited to `https://x.com/*` so the buttons also appear when you navigate to Home without reloading. Only on Home does it watch for new rows and check their timestamp links, action buttons and protected-account markers. It does not extract timeline text, change your posts or edit your account. After updating, approve X site access if Chrome asks and refresh any open X tabs.
+**Why does Chrome say “read and change your data”?** The extension adds a button to post action rows on X Home. Its page script is limited to `https://x.com/*` so the buttons also appear when you navigate to Home without reloading. Only on Home does it watch for new rows and check their timestamp or author links, action buttons and protected-account markers. It does not extract timeline text, change your posts or edit your account. After updating, approve X site access if Chrome asks and refresh any open X tabs.
 
 Toolbar actions still grant temporary access to the current tab through `activeTab`. On other sites, optional `scripting` allows speed, skip and subtitle shortcuts and floating captions. On X the bundled page script can provide the same controls. The shortcuts disconnect when you stop or finish a post, replace it or leave the page. The player controls work even when Chrome blocks scripts on the page.
 

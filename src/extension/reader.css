@@ -14,7 +14,7 @@
 [hidden],#status:empty{display:none!important}
 body{width:388px;margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Helvetica Neue","Segoe UI",Arial,sans-serif}
 main{padding:18px 18px 20px}
-#autoHint{font-size:13px;line-height:1.4;color:var(--muted);margin:10px 0 0}
+#autoHint,#homeHint{font-size:13px;line-height:1.4;color:var(--muted);margin:10px 0 0}
 /* The menu opens to the left of the help button so the popup never jumps on hover. */
 main:has(#autoFillRow:not([hidden])){display:flex;flex-direction:column;justify-content:space-between;min-height:246px}
 header,.entry,#transport,footer{display:flex;align-items:center;gap:9px}
