@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Read X posts",
-  "version": "0.16.9",
+  "version": "0.16.10",
   "minimum_chrome_version": "116",
   "cross_origin_opener_policy": {"value": "same-origin"},
   "cross_origin_embedder_policy": {"value": "require-corp"},

@@ -84,6 +84,13 @@ const readxPlayer=(()=>{
     captionTab=undefined;
     overlayRequested=false;
   }
+  function setPageSubtitles(enabled) {
+    // Handle both C and a click on the floating text here. A delayed message
+    // via the worker could otherwise undo the next key press.
+    dispatch({type:'subtitles',value:enabled,captionTabId:speedTab});
+    try {localStorage.setItem('readx.subtitles',String(enabled));} catch {}
+    refreshPopup();
+  }
   if (location.protocol==='chrome-extension:') {
     chrome.runtime.onConnect.addListener(port=>{
       if (port.sender.id!==chrome.runtime.id) return port.disconnect();
@@ -97,6 +104,7 @@ const readxPlayer=(()=>{
         speedPort=port;
         port.onMessage.addListener(action=>{
           if (port!==speedPort) return;
+          if (action==='toggleSubtitles') return setPageSubtitles(!subtitles);
           if (action==='backward' || action==='forward') {
             if (!media) return;
             dispatch({type:'skip',value:action});
@@ -115,12 +123,7 @@ const readxPlayer=(()=>{
         if (!subtitles || !overlayRequested || port.sender.tab?.id!==captionTab || overlay) return port.disconnect();
         overlay=port;
         port.onMessage.addListener(action=>{
-          if (overlay===port && action==='dismiss') {
-            subtitles=false;
-            try {localStorage.setItem('readx.subtitles','false');} catch {}
-            closeOverlay();
-            chrome.runtime.sendMessage({target:'readx',command:{type:'subtitles',value:false}}).catch(()=>{});
-          }
+          if (overlay===port && action==='dismiss') setPageSubtitles(false);
         });
         port.onDisconnect.addListener(()=>{if (overlay===port) overlay=null;});
       }
@@ -180,6 +183,12 @@ const readxPlayer=(()=>{
   function refreshBadge() {
     if (location.protocol==='chrome-extension:') {
       chrome.runtime.sendMessage({target:'readx',command:{type:'state'}}).catch(()=>{});
+    }
+  }
+  // Paused and ready players are not polling for changes from outside the popup.
+  function refreshPopup() {
+    for (const port of popups) {
+      try {port.postMessage('refresh');} catch {}
     }
   }
   function resume() {
@@ -271,10 +280,7 @@ const readxPlayer=(()=>{
           error='';
           updateOverlay();
           refreshBadge();
-          // A paused popup isn't polling when a hardware key resumes audio.
-          if (external) for (const port of popups) {
-            try {port.postMessage('refresh');} catch {}
-          }
+          if (external) refreshPopup();
         };
         audio.onpause=()=>{
           if (media!==audio || !audio.paused || audio.ended || mode!=='playing') return;

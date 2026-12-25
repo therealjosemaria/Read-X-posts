@@ -7,7 +7,7 @@ Listen to a public X post in Chrome. Copy a link and click the toolbar icon to l
   <img src="docs/playback.png" width="49%" alt="Dark theme with playback in progress at 1.5 times normal speed">
 </p>
 
-**Version 0.16.9** · [Build the extension](#build-from-source) to try it in Chrome. The build includes the model, voice and US English pronunciation data. [Third-party notices](THIRD_PARTY_NOTICES.md) cover the packaged components.
+**Version 0.16.10** · [Build the extension](#build-from-source) to try it in Chrome. The build includes the model, voice and US English pronunciation data. [Third-party notices](THIRD_PARTY_NOTICES.md) cover the packaged components.
 
 **Copy a public X post link and left-click the icon.** On a fresh install in Chrome 127 or later, allow Chrome’s clipboard request to start listening without opening the player. If you decline, you can still paste manually. The amber countdown shows preparation time and the blue countdown shows listening time left.
 
@@ -15,7 +15,9 @@ Listen to a public X post in Chrome. Copy a link and click the toolbar icon to l
 
 **Press ← to go back 15 seconds or → to skip ahead 15 seconds.** Two presses move 30 seconds, even at 2×. Each press moves along the audio timeline and keeps a paused post paused. Rewinding stops at the beginning. Skipping to the end finishes the post. Up and Down have no playback action.
 
-**Press Shift + > to speed up or Shift + < to slow down.** Each press moves one step through 1×, 1.25×, 1.5× and 2×. The speed and skip shortcuts work in the player and on the regular webpage where you start or resume a post. Keep that page focused. Typing fields, other tabs and browser pages such as chrome://extensions keep their own keys. Space controls playback only inside the player. Your computer’s media key can control playback when Chrome routes it to the reader.
+**Press C to turn subtitles on or off.** The current phrase appears in the open player or floats on the listening page when the player is closed. Press C again to hide it. The reader remembers your choice.
+
+**Press Shift + > to speed up or Shift + < to slow down.** Each press moves one step through 1×, 1.25×, 1.5× and 2×. The speed, skip and subtitle shortcuts work in the player and on the regular webpage where you start or resume a post. Keep that page focused. Typing fields, other tabs and browser pages such as chrome://extensions keep their own keys. Space controls playback only inside the player. Your computer’s media key can control playback when Chrome routes it to the reader.
 
 [**Right-click the icon → ▶︎ Show player**](docs/show-player.png) for pause, speed, seeking, subtitles, manual paste and settings. Opening these controls never checks the clipboard or changes posts. Click outside to dismiss them. A red **!** on the icon means the post could not be read. Open the player for the explanation and retry.
 
@@ -31,7 +33,7 @@ When you start a new post, FxTwitter receives the post number and sees your IP a
 
 FxTwitter can use X’s translation or another translation service, so wording may differ from **Show translation** on X. Very short or mixed-language posts can be hard to identify. A translated caption cannot stand in for an entire attached article. The reader can still read English articles.
 
-**Why does Chrome say “read and change your data”?** Chrome gives the extension temporary access to the current tab through `activeTab`. With optional `scripting` access, the reader can recognize the speed and skip shortcuts on that page and display floating subtitles if you enable them. It sends only a speed change or skip direction to the local player, never logs keys, and doesn’t read page text, edit your forms or change your X account. The shortcuts disconnect when you stop or finish a post, replace it or leave the page. The player controls work even when Chrome blocks scripts on the page.
+**Why does Chrome say “read and change your data”?** Chrome gives the extension temporary access to the current tab through `activeTab`. With optional `scripting` access, the reader can recognize the speed, skip and subtitle shortcuts on that page and display floating subtitles if you enable them. It sends only a speed change, skip direction or subtitle toggle to the local player, never logs keys, and doesn’t read page text, edit your forms or change your X account. The shortcuts disconnect when you stop or finish a post, replace it or leave the page. The player controls work even when Chrome blocks scripts on the page.
 
 The `storage` permission lets Chrome remember a pending first click after installation or upgrade. The reader clears this setup marker after use. It contains no links, clipboard contents or listening history.
 
@@ -41,7 +43,7 @@ The `offscreen` permission lets the reader complete an approved paste, prepare s
 
 - **Paste & Play** starts a copied link. **Play** uses the link already in the field.
 - Pin **Read X posts** to see the estimated preparation time, then the listening time left at your chosen speed. The countdown pauses with the audio and updates when you seek using the progress bar.
-- Subtitles start off unless you previously switched them on. Select **Subtitles** to enable them. While the popup is open, the current phrase appears below the link. Close the popup and the phrase floats in the upper right of the same tab, even if you closed it while audio was preparing. Reopen the popup to bring the text back inside. Click the floating text or use **Subtitles** to turn both views off. The extension remembers your choice.
+- Subtitles start off unless you previously switched them on. Press **C** or select **Subtitles** to enable them. While the popup is open, the current phrase appears below the link. Close the popup and the phrase floats in the upper right of the same tab, even if you closed it while audio was preparing. Reopen the popup to bring the text back inside. Click the floating text or use **Subtitles** to turn both views off. The extension remembers your choice.
 - Open **?** for shortcuts, theme and **Play when ready**. This switch starts on. Turn it off before or during preparation to wait for Play.
 
 The text comes from an independent service. Some deleted, private or truncated posts and articles are unavailable. The extension reads one post at a time and skips replies and linked threads. Preparation time depends on post length and hardware. The extension checks supported graphics hardware and falls back to the processor when necessary.

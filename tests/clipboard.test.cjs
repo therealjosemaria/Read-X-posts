@@ -182,6 +182,46 @@ test('an external resume refreshes a paused popup without another clipboard chec
   assert.deepEqual(p.calls,['state','pause','state']);
 });
 
+test('C and the subtitle button share one saved toggle without starting playback or seeking',async t=>{
+  const storage=new Map();
+  const p=await setup(t,{storage,state:{controlsOnly:true,mode:'paused',id:'555',duration:90,position:45,rate:1.5}});
+  const toggle=p.doc.querySelector('#subtitles'),line=p.doc.querySelector('#caption');
+  const press=(target=p.doc.activeElement,options={})=>target.dispatchEvent(
+    new p.w.KeyboardEvent('keydown',{key:'c',bubbles:true,cancelable:true,...options}));
+  assert.equal(toggle.getAttribute('aria-keyshortcuts'),'C');
+  assert.equal(press(),false);
+  await tick();
+  assert.equal(toggle.getAttribute('aria-pressed'),'true');
+  assert.equal(line.hidden,false);
+  assert.equal(storage.get('readx.subtitles'),'true');
+  assert.equal(p.commands.at(-1).float,true);
+  await toggle.onclick();
+  assert.equal(line.hidden,true);
+  assert.equal(storage.get('readx.subtitles'),'false');
+  assert.equal(press(toggle,{key:'C'}),false);
+  assert.equal(press(toggle),false);
+  await tick();
+  assert.deepEqual(p.commands.slice(1).map(c=>[c.type,c.value]),
+    [true,false,true,false].map(value=>['subtitles',value]));
+  assert.equal(toggle.getAttribute('aria-pressed'),'false');
+  assert.equal(p.doc.querySelector('#listen').textContent,'Resume');
+  assert.equal(p.doc.querySelector('#position').textContent,'0:45');
+  assert.equal(p.reads(),0);
+});
+
+test('popup C leaves typing, copy commands and held keys alone',async t=>{
+  const p=await setup(t,{state:{controlsOnly:true,mode:'playing',id:'555',duration:30,position:2}});
+  const press=(target,options={})=>target.dispatchEvent(
+    new p.w.KeyboardEvent('keydown',{key:'c',bubbles:true,cancelable:true,...options}));
+  const button=p.doc.getElementById('listen');
+  for (const modifier of ['ctrlKey','metaKey','altKey','shiftKey','isComposing']) {
+    assert.equal(press(button,{[modifier]:true}),true);
+  }
+  assert.equal(press(p.field),true);
+  assert.equal(press(button,{repeat:true}),false);
+  assert.deepEqual(p.calls,['state']);
+});
+
 test('shortcut help opens on hover or focus, pins on click and dismisses without playing',async t=>{
   const p=await setup(t,{clipboard:()=>''});
   const help=p.doc.getElementById('help'),panel=p.doc.getElementById('shortcuts');
@@ -197,8 +237,8 @@ test('shortcut help opens on hover or focus, pins on click and dismisses without
   check(false);
   help.onpointermove({movementX:1,movementY:0});
   check(true);
-  assert.deepEqual([...panel.querySelectorAll('dt')].map(x=>x.textContent),['Play or pause','Skip 15 seconds','Slower','Faster']);
-  assert.deepEqual([...panel.querySelectorAll('kbd')].map(x=>x.textContent),['Space','←','→','Shift','<','Shift','>']);
+  assert.deepEqual([...panel.querySelectorAll('dt')].map(x=>x.textContent),['Play or pause','Skip 15 seconds','Slower / faster','Toggle subtitles']);
+  assert.deepEqual([...panel.querySelectorAll('kbd')].map(x=>x.textContent),['Space','←','→','Shift','<','>','C']);
   help.parentElement.dispatchEvent(new p.w.MouseEvent('mouseleave'));
   check(false);
   help.focus();

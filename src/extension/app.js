@@ -203,25 +203,26 @@
     if (failed) field.setAttribute('aria-describedby',status.id);
     else field.removeAttribute('aria-describedby');
   }
+  const subtitleButton=el('subtitles');
   let popupPort,subtitles=!extension;
   try {
     const saved=localStorage.getItem('readx.subtitles');
     if (saved!=null) subtitles=saved==='true';
   } catch {}
   function showSubtitles(next) {
-    const enabled=next.subtitles;
-    const toggle=el('subtitles'),line=el('caption');
-    toggle.disabled=false;
-    toggle.setAttribute('aria-pressed',String(enabled));
-    line.hidden=!enabled || !next.caption;
+    subtitles=next.subtitles;
+    const line=el('caption');
+    subtitleButton.disabled=false;
+    subtitleButton.setAttribute('aria-pressed',String(subtitles));
+    line.hidden=!subtitles || !next.caption;
     if (line.textContent!==(next.caption || '')) line.textContent=next.caption || '';
     if (['idle','error'].includes(next.mode)) {
       popupPort?.disconnect();
       popupPort=null;
     }
   }
-  el('subtitles').onclick=()=>{
-    subtitles=!state.subtitles;
+  subtitleButton.onclick=()=>{
+    subtitles=!subtitles;
     try {localStorage.setItem('readx.subtitles',String(subtitles));} catch {}
     return send('subtitles',subtitles);
   };
@@ -386,6 +387,13 @@
   speeds.forEach(item=>item.onclick=()=>changeSpeed(item));
   window.addEventListener('keydown',e=>{
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    if (!e.shiftKey && (e.key==='c' || e.key==='C')) {
+      if (e.target===field || e.target.isContentEditable || e.keyCode===229 ||
+          e.getModifierState('AltGraph') || waitingForPaste || subtitleButton.disabled) return;
+      e.preventDefault();
+      if (!e.repeat) subtitleButton.click();
+      return;
+    }
     // A range input would otherwise seek by a tiny native step on Up or Down.
     if (e.target===bar && (e.key==='ArrowUp' || e.key==='ArrowDown')) {
       e.preventDefault();

@@ -18,7 +18,8 @@
       if (event.key==='>' || (event.key==='.' && event.code==='Period')) action=1;
       else if (event.key==='<' || (event.key===',' && event.code==='Comma')) action=-1;
       else return;
-    } else if (seekable && event.key==='ArrowLeft') action='backward';
+    } else if (event.key==='c' || event.key==='C') action='toggleSubtitles';
+    else if (seekable && event.key==='ArrowLeft') action='backward';
     else if (seekable && event.key==='ArrowRight') action='forward';
     else return;
     if (document.designMode==='on' ||

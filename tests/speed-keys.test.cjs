@@ -56,6 +56,20 @@ test('only the acknowledged top-frame port handles speed steps, even after dupli
   assert.deepEqual(r.sent,[1,-1,1,-1]);
 });
 
+test('plain C sends one subtitle toggle on the authorized page, even during preparation',()=>{
+  const r=page();
+  const press=key=>r.press(key,{shiftKey:false});
+  assert.equal(press('c'),false);
+  r.port.receive('enable');
+  assert.equal(press('c'),true);
+  r.port.receive('seekable');
+  assert.equal(press('C'),true);
+  assert.equal(r.press('C',{shiftKey:true}),false);
+  r.port.drop();
+  assert.equal(press('c'),false);
+  assert.deepEqual(r.sent,['toggleSubtitles','toggleSubtitles']);
+});
+
 test('only a seekable track captures unmodified left and right arrows, independently of speed',()=>{
   const r=page();
   const arrow=key=>r.press(key,{shiftKey:false});
@@ -92,14 +106,14 @@ test('other keys, modified shortcuts, composition, repeats and synthetic events 
     {getModifierState:key=>key==='AltGraph'},{isTrusted:false},{defaultPrevented:true},
     {isComposing:true},{keyCode:229},{repeat:true}]) {
     assert.equal(r.press('>',options),false);
-    for (const key of ['ArrowLeft','ArrowRight']) assert.equal(r.press(key,{shiftKey:false,...options}),false);
+    for (const key of ['ArrowLeft','ArrowRight','c']) assert.equal(r.press(key,{shiftKey:false,...options}),false);
   }
   assert.equal(r.press('.',{code:'NumpadDecimal'}),false);
   assert.equal(r.press('?',{code:'Comma'}),false);
   assert.deepEqual(r.sent,[]);
 });
 
-test('speed and seek shortcuts leave typing alone throughout the composed path and in design mode',t=>{
+test('playback shortcuts leave typing alone throughout the composed path and in design mode',t=>{
   const r=page();
   r.port.receive('enable');
   r.port.receive('seekable');
@@ -111,10 +125,12 @@ test('speed and seek shortcuts leave typing alone throughout the composed path a
     const composedPath=()=>[{},field,body,r.document,r.window];
     assert.equal(r.press('<',{composedPath}),false);
     assert.equal(r.press('ArrowLeft',{shiftKey:false,composedPath}),false);
+    assert.equal(r.press('c',{shiftKey:false,composedPath}),false);
   }
   r.document.designMode='on';
   assert.equal(r.press('>'),false);
   assert.equal(r.press('ArrowRight',{shiftKey:false}),false);
+  assert.equal(r.press('c',{shiftKey:false}),false);
   assert.deepEqual(r.sent,[]);
 });
 
