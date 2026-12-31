@@ -1,0 +1,10 @@
+ctranslate2==4.9.5
+flatbuffers==26.12.11
+numpy==2.4.6
+onnxruntime==1.32.0
+packaging==26.4
+pathvalidate==3.3.1
+piper-tts==1.9.3
+protobuf==7.37.1
+pyyaml==6.0.5
+sentencepiece==0.2.3

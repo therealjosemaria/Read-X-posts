@@ -1,0 +1,49 @@
+{
+  "manifest_version": 3,
+  "name": "Read X · Leitor local",
+  "version": "1.2.1",
+  "minimum_chrome_version": "116",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqKrkD81+lb126pbrge0PcQV6j23J13HZJXeIc2NGNGsDV6hG83DISZWZ7k6tF7FVwHSH+6IkpMDhQCTaYXQ5qtzlvglEB+SGIHD4rKlNE/VYThDys1pei+H3o1MCk+vHa939DESEPgLHTGJATDbMbPjGvpJf93wskeeYwFob5NQwylyi4NKfZdVkzirBcqcgO+BbrOECB9z3eMbs8p3h22EFnho5hq6ZC0byRLFlDqKBq8SgjjqzUoXATdmy+d6ymFaRp/IISjW1p1bbNsFqmfQd09sAtovVr+Zox/7x+w1BmnBTtdRiHItdP3VpQ8JysDC/Iyh2Sc9m69Zkm3lmmQIDAQAB",
+  "description": "Ouça posts e respostas do X em português do Brasil ou inglês, direto no Mac.",
+  "permissions": [
+    "nativeMessaging",
+    "offscreen",
+    "storage"
+  ],
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "action": {
+    "default_title": "Leitor local",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/16.png",
+      "24": "icons/24.png",
+      "32": "icons/32.png",
+      "48": "icons/48.png"
+    }
+  },
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://x.com/*"
+      ],
+      "js": [
+        "routes.js",
+        "capture.js",
+        "feed.js",
+        "speed-keys.js",
+        "overlay.js"
+      ]
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; media-src blob:"
+  }
+}

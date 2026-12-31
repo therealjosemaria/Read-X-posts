@@ -4,7 +4,9 @@
   if (globalThis.readxControls) return;
   const controls=globalThis.readxControls=Object.create(null);
   if (window!==window.top || location.origin!=='https://x.com') return;
-  const tweet='[data-testid="tweet"],[data-testid="post"],article[role="article"],article[role="none"]';
+  const timelinePost='[data-testid="tweet"],[data-testid="post"],article[role="article"],article[role="none"]';
+  let tweet=timelinePost;
+  const detailPost=timelinePost+',article,[role="article"],[data-readx-detail]';
   const excluded='dialog,[role="dialog"],[aria-modal="true"],[data-testid="quoteTweet"],[data-testid="tweetText"],[data-testid="card.wrapper"]';
   const embedded=excluded+',article,[role="link"]:not(a)';
   const author='[data-testid="User-Name"]';
@@ -13,8 +15,16 @@
   const actions=['reply','retweet','unretweet','like','unlike','bookmark','removeBookmark','share']
     .map(name=>'[data-testid="'+name+'"]').join(',');
   const posts=new Map();
-  let home=false,selected='',mode='idle',revision=0,hover,lastWarm=-Infinity;
-  const onHome=()=>['/','/home','/home/'].includes(location.pathname);
+  let page='',selected='',mode='idle',revision=0,hover,lastWarm=-Infinity;
+  const currentPage=()=>['/','/home','/home/'].includes(location.pathname) || globalThis.readxHistory?.(location.href)
+    ? 'home' : globalThis.readxStatusId?.(location.href) || '';
+  // Detail views can omit permalinks. Never give every reply the URL's ID.
+  const unlinked=new WeakMap();
+  let nextLocal=0;
+  function localId(post){
+    if (!unlinked.has(post)) unlinked.set(post,++nextLocal);
+    return 'local:'+page+':'+unlinked.get(post);
+  }
   const valid=id=>typeof id==='string' && /^[1-9][0-9]{1,19}$/.test(id) && BigInt(id)<=18446744073709551615n;
 
   function permalink(link) {
@@ -26,12 +36,20 @@
   // The newer Home layout has no test IDs or <time>. Its timestamp and
   // profile links share an author block. Body links can also point to posts.
   function profileHeader(link,post,own) {
-    if (!link.matches(timestamp)) return;
-    const header=link.closest('div');
-    if (!header || header===post || !post.contains(header)) return;
+    const local=Boolean(globalThis.readxCapture);
+    if (!link.matches(timestamp) && !local) return;
+    if (link.closest('[data-testid="socialContext"],[data-testid="tweetText"],[data-testid="card.wrapper"]')) return;
     const profile=link.pathname.split('/status/')[0].toLowerCase();
-    for (const anchor of header.querySelectorAll('a[href]')) {
-      if (anchor.origin===location.origin && anchor.pathname.toLowerCase()===profile && own(anchor)) return header;
+    // Reposts may wrap the date separately. Require a matching profile
+    // before it, and stop before crossing into body text or action controls.
+    for(let header=link.closest('div');header && post.contains(header);header=header.parentElement){
+      if (header===post && !local) break;
+      for (const anchor of header.querySelectorAll('a[href]')) {
+        if (anchor.origin!==location.origin || anchor.pathname.toLowerCase()!==profile || !own(anchor)) continue;
+        if (local && !(anchor.compareDocumentPosition(link)&Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+        return header;
+      }
+      if (!local || header===post || header.matches('[lang],[dir="auto"]')) break;
     }
   }
 
@@ -66,8 +84,38 @@
     }
   }
 
+  // Both reposts and expanded statuses can use plain divs without test IDs.
+  // Stop at the smallest container holding this action row and its author.
+  const rowSelector='[role="group"],[role="toolbar"]';
+  function detailRow(row) {
+    if (row.querySelector('[data-testid="reply"],button use[href="#icon-reply"]') &&
+        row.querySelector('[data-testid="like"],[data-testid="unlike"],button use[href^="#icon-share"],button use[href^="#icon-repost"]')) return true;
+    return row.querySelectorAll('button').length>=4 &&
+      row.querySelector('button[aria-label$="Reply" i],button[aria-label$="Responder" i]') &&
+      row.querySelector('button[aria-label="Share" i],button[aria-label="Compartilhar" i]');
+  }
+  function discover(row) {
+    if (row.closest(tweet+','+excluded+',[role="link"],aside') || !detailRow(row)) return;
+    for(let root=row.parentElement; root && !root.matches('main,body,[role="main"],[role="feed"]'); root=root.parentElement){
+      if (root.querySelector('article,[data-readx-detail],'+timelinePost)) return;
+      const profile=[...root.querySelectorAll('a[href^="/"]')].find(a=>
+        /^\/[a-z0-9_]{1,15}\/?$/i.test(a.pathname) && !a.closest('[role="link"]:not(a),[data-testid="quoteTweet"]'));
+      if (!profile || !(profile.compareDocumentPosition(row)&Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+      if ([...root.querySelectorAll(rowSelector)].some(other=>other!==row && detailRow(other))) return;
+      root.setAttribute('data-readx-detail','');
+      return root;
+    }
+  }
+
   function locate(post) {
-    if (!post.isConnected || !post.matches(tweet) || post.parentElement?.closest(tweet+','+excluded)) return;
+    // A generic article can wrap the entire conversation, including replies.
+    // Only canonical nested posts and embedded cards are excluded.
+    if (!post.isConnected || !post.matches(tweet) || post.parentElement?.closest(excluded)) return;
+    const localHome=page==='home' && Boolean(globalThis.readxCapture);
+    const outer=post.parentElement?.closest(timelinePost);
+    if (outer && (!localHome || [...outer.querySelectorAll(rowSelector)].some(row=>
+        !post.contains(row) && row.closest(timelinePost)===outer && detailRow(row)))) return;
+    if (tweet===detailPost && post.parentElement?.closest('[role="link"]:not(a)')) return;
     const own=node=>node.closest(tweet+','+embedded)===post && !node.closest('[hidden],[inert],[aria-hidden="true"]');
     // Protection can be marked on a hidden or link-wrapped icon. Never
     // require the icon itself to be visible to suppress the speaker.
@@ -92,10 +140,22 @@
       id=candidate;
       if (name && post.contains(name)) header=name;
     }
-    if (!id) return;
-    const group=actionRow(post,own) || iconRow(post,own);
+    const detail=page && page!=='home';
+    if (!id && !detail) return;
+    const group=actionRow(post,own) || iconRow(post,own) ||
+      ((detail || localHome) && [...post.querySelectorAll(rowSelector)].find(row=>own(row) && detailRow(row)));
+    if (detail || localHome) {
+      // The expanded post often has a separate author block and unlinked date.
+      if (post.closest('[hidden],[inert],[aria-hidden="true"]')) return;
+      if ([...post.querySelectorAll(locked)].some(node=>node.closest(tweet+','+embedded)===post)) return;
+      header ||= [...post.querySelectorAll(author)].find(own);
+      if (!id) {
+        if (!group || !globalThis.readxBody?.(post)) return;
+        id=localId(post);
+      }
+    }
     if (needsIcons && !group) return;
-    if (header?.closest('a,button')) header=undefined;
+    if (header===post || header?.closest('a,button')) header=undefined;
     if (group || header) return {group:group || header,header,id};
   }
 
@@ -139,7 +199,8 @@
   function draw({button,id,path}) {
     const state=id===selected ? mode : 'idle';
     if (button.dataset.readxListen===state) return;
-    const [label,icon]=states[state];
+    const [original,icon]=states[state];
+    const label=globalThis.readxLabels?.[state] || original;
     button.dataset.readxListen=state;
     button.title=label;
     button.setAttribute('aria-label',label);
@@ -149,7 +210,7 @@
     path.setAttribute('stroke-width',state==='playing'?'3.5':'1.8');
   }
   function reflect(id,next) {
-    if (!Object.hasOwn(states,next) || (next!=='idle' && !valid(id))) return;
+    if (!Object.hasOwn(states,next) || (next!=='idle' && !valid(id) && ![...posts.values()].some(entry=>entry.id===id))) return;
     if (next==='idle' && id && id!==selected) return;
     revision++;
     selected=next==='idle' ? '' : id;
@@ -161,8 +222,8 @@
     if (message.target==='readx-home') {
       // Show player can repair a missed navigation or a detached action row.
       // Report only whether controls exist. No links, counts or post text.
-      if (!route() && home) document.querySelectorAll(tweet).forEach(reconcile);
-      reply(home && !posts.size ? 'no-speakers' : true);
+      if (!route() && page) document.querySelectorAll(tweet).forEach(reconcile);
+      reply(page && !posts.size ? 'no-speakers' : true);
       return;
     }
     if (message.target==='readx-controls' && ['speedKeys','overlay'].includes(message.type) &&
@@ -189,7 +250,7 @@
     window.navigation?.removeEventListener('currententrychange',route);
     window.removeEventListener('popstate',route);
     window.removeEventListener('pageshow',route);
-    leaveHome();
+    leavePage();
   }
   async function send(command) {
     try {
@@ -214,7 +275,7 @@
     button.append(svg);
     // A recycled article can change between the event and the observer callback.
     function current() {
-      if (!connected() || !onHome() || !button.isConnected || button.parentElement!==entry.host) return false;
+      if (!connected() || !page || page!==currentPage() || !button.isConnected || button.parentElement!==entry.host) return false;
       const live=locate(post);
       return live?.id===id && live.group===group && live.header===header;
     }
@@ -225,7 +286,7 @@
         if (!current() || button.dataset.readxListen!=='idle') return;
         lastWarm=performance.now();
         send({type:'warm'});
-      },400);
+      },globalThis.readxCapture?100:400);
     });
     button.addEventListener('mouseleave',cancelHover);
     button.addEventListener('click',async event=>{
@@ -234,7 +295,7 @@
       if (!event.isTrusted || !current()) return;
       cancelHover();
       const request=++revision;
-      const result=await send({type:'feed',value:id});
+      const result=await send({type:'feed',value:id,...globalThis.readxCapture?.(post)});
       if (revision===request) reflect(id,result?.mode || 'error');
     });
     // Keep native Enter/Space activation inside the button, away from X's post shortcuts.
@@ -263,29 +324,54 @@
     posts.delete(post);
     if (place) makeButton(post,place);
   }
-  function leaveHome() {
-    home=false;
+  function leavePage() {
+    page='';
     observer.disconnect();
     sizes?.disconnect();
     cancelHover();
     document.adoptedStyleSheets=document.adoptedStyleSheets.filter(sheet=>sheet!==skin);
     for (const {button} of posts.values()) button.remove();
     posts.clear();
+    if (tweet===detailPost) document.querySelectorAll('[data-readx-detail]').forEach(node=>node.removeAttribute('data-readx-detail'));
+    tweet=timelinePost;
   }
   function route() {
-    if (!connected() || home===onHome()) return false;
-    if (!home) {
-      home=true;
+    if (!connected()) return false;
+    const next=currentPage();
+    if (page===next) return false;
+    if (page) leavePage();
+    if (next) {
+      page=next;
+      if (globalThis.readxCapture) {
+        tweet=detailPost;
+        document.querySelectorAll(rowSelector).forEach(discover);
+      }
       document.adoptedStyleSheets.push(skin);
       document.querySelectorAll(tweet).forEach(reconcile);
-      observer.observe(document,{childList:true,subtree:true,attributeFilter:['href','role','data-testid','data-base-ui-tooltip-trigger','aria-modal','aria-label','hidden','inert','aria-hidden']});
-    } else leaveHome();
+      observer.observe(document,{childList:true,subtree:true,attributeFilter:['lang','dir','href','role','data-testid','data-base-ui-tooltip-trigger','aria-modal','aria-label','hidden','inert','aria-hidden']});
+    }
     return true;
   }
   // X reuses article nodes while scrolling. Revisit just the affected posts.
   const observer=new MutationObserver(changes=>{
-    if (route() || !home) return;
+    if (route() || !page) return;
     const dirty=new Set();
+    if (tweet===detailPost) {
+      const rows=new Set();
+      for (const change of changes) {
+        const row=change.target.closest?.(rowSelector);
+        if (row) rows.add(row);
+        for (const node of change.addedNodes) {
+          if (node.nodeType!==1) continue;
+          if (node.matches(rowSelector)) rows.add(node);
+          node.querySelectorAll(rowSelector).forEach(item=>rows.add(item));
+        }
+      }
+      for (const row of rows) {
+        const root=discover(row);
+        if (root) dirty.add(root);
+      }
+    }
     function collect(node) {
       if (node.nodeType!==1) return;
       if (node.matches(tweet)) dirty.add(node);

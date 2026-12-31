@@ -1,5 +1,7 @@
 # Read X posts
 
+> **Optional offline build for Brave on macOS** · [Setup and controls in Portuguese](LEITOR-LOCAL.md). To read visible English posts in Brazilian Portuguese or English with Piper or Kokoro, run `npm ci --ignore-scripts`, `npm run build:local` and `python3 offline/register.py` with Node 22+, Python 3.9+ and uv installed. Setup downloads models and installs a per-user native host. Load `~/Library/Application Support/ReadXLocal/Leitor-local` unpacked in Brave and disable the standard extension to avoid duplicate controls. Covers Home, status threads, `/i/history` and `/i/history/likes`. The standard builds described below remain separate.
+
 Click the speaker on a public post in your **X Home** feed to hear it read aloud in English. Read X posts adds a speaker button to each supported post. You can keep scrolling while you listen.
 
 This free extension includes the open Kokoro speech model and Michael, its American English voice. Your computer generates the audio locally using its CPU and, when supported, its GPU. [Read the Chrome Web Store description](docs/store-listing.txt) or [browse the screenshots](docs/store/).

@@ -17,3 +17,12 @@ The source tree keeps the model and runtime notices in `models/`. The extension 
 Keep the root notices, `LICENSE`, `Inter-OFL.txt`, `Apache-2.0.txt`, `ORT-LICENSE.txt`, `ORT-NOTICES.txt`, and the complete `misaki/` directory with the build. The latter includes `LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICES.md` and the upstream license texts under `licenses/`. The upstream notices describe the full library. This extension includes only the US English modules and data specified in `scripts/misaki-files.json`. No Spanish or British English models are packaged.
 
 Read X posts has used Misaki.js since version 0.15.0. Earlier archives include Phonemizer.js and eSpeak NG and require a separate license review before redistribution.
+
+## Optional macOS native reader
+
+The standard archives exclude this host, its dependencies and its models. The installer downloads pinned assets separately. See [model credits and links](LEITOR-LOCAL.md#modelos) and [Python dependencies](offline/requirements.txt).
+
+- Helsinki-NLP OPUS-MT English to Portuguese, INT8 conversion by gabrielsmash (CC BY 4.0). The reader selects Brazilian Portuguese without modifying weights.
+- Kokoro 82M ONNX with Michael and Dora (Apache 2.0). Local phoneme handling follows the Misaki eSpeak mapping.
+- Piper TTS and eSpeak NG (GPLv3) run in the native process. The Faber and LJ Speech voice cards identify CC0 and public-domain recordings respectively. Check voice and dataset terms separately before redistribution.
+- CTranslate2 and ONNX Runtime (MIT), SentencePiece (Apache 2.0), NumPy (BSD 3-Clause). The installed environment retains its own package notices.
