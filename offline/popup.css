@@ -1,0 +1,13 @@
+header strong{order:1;font-size:17px}
+#subtitles{order:2}
+#options{display:flex;gap:10px;margin:12px 0 6px}
+#options label{flex:1}
+#options>*{min-width:0;color:var(--muted);font-size:12px;font-weight:600}
+select{display:block;width:100%;margin-top:4px;padding:8px 4px;background:var(--bg);color:var(--ink);font:500 13px Inter,system-ui;border:1px solid var(--line);border-radius:8px}
+#caption{max-height:125px;overflow:auto}
+main{min-height:265px}
+#shortcuts{width:292px}
+#status{font-size:13px}
+#status:empty{display:block!important}
+#status:empty::after{content:"Click the speaker on a post or reply.";color:var(--muted)}
+main:has(#shortcuts:not([hidden])) #options{visibility:hidden}

@@ -17,3 +17,12 @@ The source tree keeps the model and runtime notices in `models/`. The extension 
 Keep the root notices, `LICENSE`, `Inter-OFL.txt`, `Apache-2.0.txt`, `ORT-LICENSE.txt`, `ORT-NOTICES.txt`, and the complete `misaki/` directory with the build. The latter includes `LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICES.md` and the upstream license texts under `licenses/`. The upstream notices describe the full library. This extension includes only the US English modules and data specified in `scripts/misaki-files.json`. No Spanish or British English models are packaged.
 
 Read X posts has used Misaki.js since version 0.15.0. Earlier archives include Phonemizer.js and eSpeak NG and require a separate license review before redistribution.
+
+## Optional offline browser build
+
+The standard archives exclude these additional assets. The offline build includes the following components for local use. See [model credits and links](OFFLINE.md#model-credits) and [pinned revisions and checksums](scripts/offline-models.cjs).
+
+- Helsinki-NLP OPUS-MT English to Portuguese, INT8 ONNX conversion by client-onnx-hub (CC BY 4.0). The reader selects Brazilian Portuguese without modifying weights.
+- Kokoro 82M ONNX with Michael and Dora (Apache 2.0). Local phoneme handling follows the Misaki eSpeak mapping.
+- Piper Faber and LJ Speech voice models. The voice cards identify CC0 and public-domain recordings respectively. Check voice and dataset terms separately before redistribution.
+- espeak-phonemizer 0.2.0 and eSpeak NG (GPL-3.0-only) provide phonemes in WebAssembly. The build copies the package's license, third-party notices and build notes and omits the optional Russian dictionary. Review GPL obligations, including corresponding source, before distributing a compiled build. This repository does not ship a compiled offline archive.

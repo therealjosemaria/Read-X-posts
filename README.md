@@ -1,5 +1,7 @@
 # Read X posts
 
+> **Optional browser-only build** · [Offline setup and controls](OFFLINE.md). Read visible posts in Brazilian Portuguese or original English with Piper or Kokoro. Supports Home, reposts, threads, History and Likes in History. Download the models once during setup. Translation and speech run inside Chromium. The standard builds described below remain separate.
+
 Click the speaker on a public post in your **X Home** feed to hear it read aloud in English. Read X posts adds a speaker button to each supported post. You can keep scrolling while you listen.
 
 This free extension includes the open Kokoro speech model and Michael, its American English voice. Your computer generates the audio locally using its CPU and, when supported, its GPU. [Read the Chrome Web Store description](docs/store-listing.txt) or [browse the screenshots](docs/store/).

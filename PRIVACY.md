@@ -1,5 +1,7 @@
 # Read X posts privacy policy
 
+> **Optional offline build** · Setup retrieves packages and model files from npm and Hugging Face. The extension runs only on x.com, reads visible text on a speaker click and processes it in a bundled browser worker. Hover can preload packaged models without reading a post. The reader sends no post text or IDs over the network. Audio, captions and post IDs stay in memory. Only preferences persist. X History and its Likes view use the same content script without access to browser history. X itself still uses the network. The following policy covers the standard build.
+
 **Versions 0.18.0 through 0.19.4** apply to the Chrome extension with speaker buttons on X Home and a toolbar player. For earlier releases, including versions with clipboard features, see the [previous privacy policy and version history](https://github.com/therealjosemaria/Read-X-posts/blob/d971651adf20b1e90ef4d44031969c36d3a0678f/PRIVACY.md).
 
 Read X posts retrieves one public X post you select and reads it aloud. **When you start a new post, FxTwitter receives its post number and sees your IP address.** Your device generates the speech. The developer does not operate a server that receives these requests.

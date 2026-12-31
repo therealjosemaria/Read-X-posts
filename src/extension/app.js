@@ -158,7 +158,7 @@
       if (key!==serial) return;
       paint(result);
       // Keep subtitles in the open player and pick up changes from the page.
-      if (extension && state.id && state.mode!=='error') {
+      if (extension && (globalThis.readxVoices || (state.id && state.mode!=='error'))) {
         if (!popupPort) {
           popupPort=chrome.runtime.connect({name:'readx-popup'});
           popupPort.onMessage.addListener(message=>{
@@ -242,11 +242,12 @@
       const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
       if (!Number.isInteger(tab?.id)) return;
       home=/^https:\/\/x\.com\/(?:home\/?)?(?:[?#]|$)/.test(tab.url);
+      home ||= Boolean(globalThis.readxStatusId?.(tab.url) || globalThis.readxHistory?.(tab.url));
       if (tab.url && !home) return;
       const result=await chrome.tabs.sendMessage(tab.id,{target:'readx-home'},{frameId:0});
-      if (key===serial && result==='no-speakers') message('No supported posts found yet. Scroll to another post on X Home.');
+      if (key===serial && result==='no-speakers') message(globalThis.readxVoices ? 'No supported posts found on this page.' : 'No supported posts found yet. Scroll to another post on X Home.');
     } catch {
-      if (key===serial && home) message('Refresh X Home to load the speaker buttons. If they’re still missing, check site access for x.com in Chrome.');
+      if (key===serial && home) message(globalThis.readxVoices ? 'Refresh this X page to load speaker buttons.' : 'Refresh X Home to load the speaker buttons. If they’re still missing, check site access for x.com in Chrome.');
     }
   }
   async function start() {
