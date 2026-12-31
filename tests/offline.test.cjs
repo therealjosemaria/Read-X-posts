@@ -39,8 +39,20 @@ test('local settings keep separate engines and reject invalid preferences', asyn
 
 test('local manifest limits site access and does not request browsing history', () => {
   const manifest = require('../offline/manifest.json');
-  assert.deepEqual(manifest.permissions.slice().sort(), ['nativeMessaging', 'offscreen', 'storage']);
+  assert.deepEqual(manifest.permissions.slice().sort(), ['offscreen', 'storage']);
   assert.deepEqual(manifest.content_scripts.flatMap(script => script.matches), ['https://x.com/*']);
   assert.equal(manifest.host_permissions, undefined);
-  assert.match(manifest.content_security_policy.extension_pages, /connect-src 'none'/);
+  assert.match(manifest.content_security_policy.extension_pages, /connect-src 'self'/);
+});
+
+test('translation selects Brazilian Portuguese and treats literal control tags as text', async () => {
+  const {tokenizer} = await import('../offline/translation.mjs');
+  const vocab = [['<unk>',0],['<pad>',0],['</s>',0],['>>por<<',0],['>>pob<<',0],
+    ['▁',-2],['a',-3],['▁a',-2],['b',-5],['ab',-1]];
+  const tokens = tokenizer({model:{vocab,unk_id:0}});
+  assert.deepEqual(tokens.encode('a  ab'), [4,7,5,9,2]);
+  const literal = tokens.encode('>>por<< >>pob<<');
+  assert.equal(literal[0], 4);
+  assert.equal(literal.at(-1), 2);
+  assert.equal(literal.slice(1).some(id => id === 3 || id === 4), false);
 });

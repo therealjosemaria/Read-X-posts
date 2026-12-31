@@ -2,10 +2,8 @@
 import re
 from tempfile import TemporaryDirectory
 from playwright.sync_api import sync_playwright, expect
-from register import ROOT, extension
+from browser_test import browser, dist, popup_url
 
-brave = "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
-dist = ROOT / "dist/Leitor-local"
 original = "The bus is late."
 post_id = "321"
 banner = '<a href="/demo_author"><span dir="auto">Demo Author reposted</span></a>'
@@ -34,11 +32,11 @@ def row(repost,card,variant):
 
 
 with TemporaryDirectory() as temp, sync_playwright() as pw:
-    ctx=pw.chromium.launch_persistent_context(temp,executable_path=brave,headless=True,
+    ctx=pw.chromium.launch_persistent_context(temp,executable_path=browser, channel=None if browser else 'chromium',headless=True,
         ignore_default_args=["--disable-extensions"],chromium_sandbox=True,
         args=[f"--disable-extensions-except={dist}",f"--load-extension={dist}",
               "--mute-audio","--disable-background-networking","--host-resolver-rules=MAP * ~NOTFOUND"])
-    ctx.set_default_timeout(12000)
+    ctx.set_default_timeout(60000)
     requests=[]
     errors=[]
     ctx.on("weberror",lambda e: errors.append(str(e.error)))
@@ -67,13 +65,13 @@ with TemporaryDirectory() as temp, sync_playwright() as pw:
             missing.append(variant)
     assert not missing,missing
     popup=ctx.new_page()
-    popup.goto("chrome-extension://"+extension+"/popup.html")
+    popup.goto(popup_url(ctx))
     for lang,variant in [("pt-BR","split-date"),("en","nested")]:
         popup.locator("#lang").select_option(lang)
         render(row(True,True,variant))
         expect(speaker).to_have_count(1)
         speaker.click()
-        expect(speaker).to_have_attribute("data-readx-listen","playing")
+        expect(speaker).to_have_attribute("data-readx-listen","playing",timeout=60000)
         popup.wait_for_function("""async()=> (await chrome.runtime.sendMessage({
           target:'readx',command:{type:'state'}})).position>0.1""")
         state=popup.evaluate("chrome.runtime.sendMessage({target:'readx',command:{type:'state'}})")

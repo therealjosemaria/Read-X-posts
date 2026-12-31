@@ -1,10 +1,4 @@
 'use strict';
-globalThis.readxLocale={
-  labels:{ready:'Ouvir',playing:'Pausar',paused:'Retomar',done:'Repetir'},
-  cancel:'Cancelar',clear:'Limpar',stop:'Parar',estimate:'Aguarde…',
-  preparing:'Preparando trecho',loading:'Preparando áudio…',ready:'Áudio pronto · Clique para ouvir',
-  empty:'Nenhum post compatível nesta página.',refresh:'Recarregue a página do X para exibir os alto-falantes.'
-};
 const lang=document.querySelector('#lang');
 const voice=document.querySelector('#voice');
 function renderChoices(settings){

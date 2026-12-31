@@ -1,9 +1,8 @@
 'use strict';
 importScripts('voices.js');
 chrome.runtime.onInstalled.addListener(async()=>{
-  const {ptEngine,enEngine}=await readxSettings();
-  await chrome.storage.local.set({ptEngine,enEngine});
-  await chrome.storage.local.remove('engine');
+  const {lang,ptEngine,enEngine}=await readxSettings();
+  await chrome.storage.local.set({lang,ptEngine,enEngine});
 });
 let opening,active;
 const popups=new Set();
@@ -13,7 +12,7 @@ async function ensureAudio(){
   if(opening) return opening;
   if(await chrome.offscreen.hasDocument()) return;
   opening ??= chrome.offscreen.createDocument({
-    url:'audio.html',reasons:['AUDIO_PLAYBACK'],justification:'Reproduzir áudio local entre abas'
+    url:'audio.html',reasons:['AUDIO_PLAYBACK','WORKERS'],justification:'Generate speech in a worker and play it across tabs'
   }).finally(()=>{opening=null});
   await opening;
 }
@@ -57,24 +56,13 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   if(sender.url!==chrome.runtime.getURL('popup.html') &&
      (!sender.url.startsWith('https://x.com/') || sender.frameId!==0 ||
       !['warm','feed'].includes(message.command.type))) return;
-  handle(message.command,sender).then(reply,()=>reply({mode:'error',error:'Abra o leitor novamente.'}));
+  handle(message.command,sender).then(reply,()=>reply({mode:'error',error:'Reopen the reader to try again.'}));
   return true;
 });
 chrome.runtime.onConnect.addListener(client=>{
   if(client.name==='readx-popup'){
     popups.add(client);
     client.onDisconnect.addListener(()=>popups.delete(client));
-    return;
-  }
-  if(client.name==='speech' && client.sender.url===audioURL){
-    const host=chrome.runtime.connectNative('br.readx.local');
-    client.onMessage.addListener(request=>host.postMessage(request));
-    host.onMessage.addListener(response=>client.postMessage(response));
-    client.onDisconnect.addListener(()=>host.disconnect());
-    host.onDisconnect.addListener(()=>{
-      void chrome.runtime.lastError;
-      client.disconnect();
-    });
     return;
   }
   if(client.name==='lifetime' && client.sender.url===audioURL){

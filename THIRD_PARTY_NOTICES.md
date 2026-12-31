@@ -18,11 +18,11 @@ Keep the root notices, `LICENSE`, `Inter-OFL.txt`, `Apache-2.0.txt`, `ORT-LICENS
 
 Read X posts has used Misaki.js since version 0.15.0. Earlier archives include Phonemizer.js and eSpeak NG and require a separate license review before redistribution.
 
-## Optional macOS native reader
+## Optional offline browser build
 
-The standard archives exclude this host, its dependencies and its models. The installer downloads pinned assets separately. See [model credits and links](LEITOR-LOCAL.md#modelos) and [Python dependencies](offline/requirements.txt).
+The standard archives exclude these additional assets. The offline build includes the following components for local use. See [model credits and links](OFFLINE.md#model-credits) and [pinned revisions and checksums](scripts/offline-models.cjs).
 
-- Helsinki-NLP OPUS-MT English to Portuguese, INT8 conversion by gabrielsmash (CC BY 4.0). The reader selects Brazilian Portuguese without modifying weights.
+- Helsinki-NLP OPUS-MT English to Portuguese, INT8 ONNX conversion by client-onnx-hub (CC BY 4.0). The reader selects Brazilian Portuguese without modifying weights.
 - Kokoro 82M ONNX with Michael and Dora (Apache 2.0). Local phoneme handling follows the Misaki eSpeak mapping.
-- Piper TTS and eSpeak NG (GPLv3) run in the native process. The Faber and LJ Speech voice cards identify CC0 and public-domain recordings respectively. Check voice and dataset terms separately before redistribution.
-- CTranslate2 and ONNX Runtime (MIT), SentencePiece (Apache 2.0), NumPy (BSD 3-Clause). The installed environment retains its own package notices.
+- Piper Faber and LJ Speech voice models. The voice cards identify CC0 and public-domain recordings respectively. Check voice and dataset terms separately before redistribution.
+- espeak-phonemizer 0.2.0 and eSpeak NG (GPL-3.0-only) provide phonemes in WebAssembly. The build copies the package's license, third-party notices and build notes and omits the optional Russian dictionary. Review GPL obligations, including corresponding source, before distributing a compiled build. This repository does not ship a compiled offline archive.

@@ -3,10 +3,8 @@ import re
 import time
 from tempfile import TemporaryDirectory
 from playwright.sync_api import sync_playwright, expect
-from register import ROOT, extension
+from browser_test import browser, dist, popup_url
 
-brave="/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
-dist=ROOT / "dist/Leitor-local"
 sample="Good morning, today we are testing two different voices."
 translated="Bom dia, hoje estamos testando duas vozes diferentes."
 fixture=f"""<article data-testid="tweet"><a href="/abc/status/123"><time>now</time></a>
@@ -25,11 +23,11 @@ with TemporaryDirectory() as temp, sync_playwright() as pw:
 
     def launch():
         global ctx,page,popup,button,voice,lang
-        ctx=pw.chromium.launch_persistent_context(temp,executable_path=brave,headless=True,
+        ctx=pw.chromium.launch_persistent_context(temp,executable_path=browser, channel=None if browser else 'chromium',headless=True,
             ignore_default_args=["--disable-extensions"],chromium_sandbox=True,
             args=[f"--disable-extensions-except={dist}",f"--load-extension={dist}",
                   "--mute-audio","--disable-background-networking","--host-resolver-rules=MAP * ~NOTFOUND"])
-        ctx.set_default_timeout(12000)
+        ctx.set_default_timeout(60000)
         ctx.on("weberror",lambda e: errors.append(str(e.error)))
         ctx.route(re.compile("^https?://"),intercept)
         page=ctx.new_page()
@@ -37,7 +35,7 @@ with TemporaryDirectory() as temp, sync_playwright() as pw:
         button=page.locator("[data-readx-listen]")
         expect(button).to_have_count(1)
         popup=ctx.new_page()
-        popup.goto("chrome-extension://"+extension+"/popup.html")
+        popup.goto(popup_url(ctx))
         voice=popup.locator("#voice")
         lang=popup.locator("#lang")
         expect(voice).to_be_enabled()
@@ -47,7 +45,7 @@ with TemporaryDirectory() as temp, sync_playwright() as pw:
         expect(button).to_have_attribute("data-readx-listen","idle")
         popup.wait_for_function("""async()=> {
           const s=await chrome.storage.local.get(null);
-          return s.lang===document.querySelector('#lang').value &&
+          return (s.lang||'pt-BR')===document.querySelector('#lang').value &&
             s[s.lang==='en'?'enEngine':'ptEngine']===document.querySelector('#voice').value
         }""")
 
@@ -55,14 +53,14 @@ with TemporaryDirectory() as temp, sync_playwright() as pw:
         expect(lang).to_have_value(language)
         expect(voice).to_have_value(engine)
         expect(voice.locator("option:checked")).to_contain_text(name)
-        assert not re.search("macOS|Samantha|Luciana",popup.content(),re.I)
         if not play:
             return
         start=time.monotonic()
         button.click()
-        page.wait_for_function("()=>document.querySelector('[data-readx-listen]').dataset.readxListen==='playing'")
+        page.wait_for_function("()=>['playing','error'].includes(document.querySelector('[data-readx-listen]').dataset.readxListen)")
         elapsed=time.monotonic()-start
         result=popup.evaluate("chrome.runtime.sendMessage({target:'readx',command:{type:'state'}})")
+        assert result["mode"]=="playing",result
         assert result["lang"]==language and result["engine"]==engine
         assert result["caption"]==(translated if language=="pt-BR" else sample)
         popup.wait_for_function("""async()=> (await chrome.runtime.sendMessage({
@@ -70,7 +68,7 @@ with TemporaryDirectory() as temp, sync_playwright() as pw:
         print(language,engine,name,round(elapsed,3),flush=True)
 
     launch()
-    popup.evaluate("chrome.storage.local.set({engine:'mac',ptEngine:'luciana',enEngine:'samantha'})")
+    popup.evaluate("chrome.storage.local.set({ptEngine:'unknown',enEngine:'retired'})")
     popup.reload()
     verify("pt-BR","piper","Faber")
     select(voice,"kokoro")

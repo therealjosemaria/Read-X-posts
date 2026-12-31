@@ -1,9 +1,4 @@
 'use strict';
-globalThis.readxLabels={
-  idle:'Ouvir post',loading:'Preparando · clique para cancelar',buffering:'Preparando · clique para cancelar',
-  playing:'Pausar leitura',paused:'Retomar leitura',ready:'Ouvir post',done:'Ouvir novamente',
-  error:'Abra o leitor para ver o erro ou clique para tentar de novo'
-};
 (()=>{
   const within='article,[role="article"],[data-readx-detail],[data-testid="tweet"],[data-testid="post"],[data-testid="quoteTweet"],[role="link"],[role="group"],[role="toolbar"],[data-testid="User-Name"],[data-testid="card.wrapper"],[aria-hidden="true"],[hidden],[inert]';
   const own=(post,node)=>node.parentElement.closest(within)===post &&

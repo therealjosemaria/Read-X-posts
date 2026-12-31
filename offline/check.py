@@ -1,14 +1,10 @@
 """Brave in a disposable profile. Synthetic X page, all external HTTP blocked."""
 import re
-import os
 import time
 from tempfile import TemporaryDirectory
 from playwright.sync_api import sync_playwright, expect
-from register import ROOT, extension
+from browser_test import browser, dist, popup_url
 
-brave = "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
-dist = ROOT / "dist/Leitor-local"
-url = "chrome-extension://" + extension + "/"
 sample = "You can now listen to your favorite posts in Portuguese."
 
 
@@ -21,7 +17,7 @@ def tweet(i, text, lang="en"):
 
 with TemporaryDirectory() as temp, sync_playwright() as pw:
     ctx = pw.chromium.launch_persistent_context(
-        temp, executable_path=brave, headless=True, ignore_default_args=["--disable-extensions"],
+        temp, executable_path=browser, channel=None if browser else 'chromium', headless=True, ignore_default_args=["--disable-extensions"],
         chromium_sandbox=True, args=[f"--disable-extensions-except={dist}", f"--load-extension={dist}",
         "--mute-audio", "--disable-background-networking", "--host-resolver-rules=MAP * ~NOTFOUND"])
     requests = []
@@ -38,7 +34,7 @@ with TemporaryDirectory() as temp, sync_playwright() as pw:
             requests.append(route.request.url)
             route.abort()
 
-    ctx.set_default_timeout(9000)
+    ctx.set_default_timeout(60000)
     ctx.route(re.compile("^https?://"), intercept)
     page=ctx.new_page()
     page.goto("https://x.com/home")
@@ -52,13 +48,12 @@ with TemporaryDirectory() as temp, sync_playwright() as pw:
         <button><svg><use href="#icon-share"></use></svg></button></div></article>`)""")
     expect(buttons).to_have_count(6)
     popup=ctx.new_page()
-    popup.goto(url+"popup.html")
-    popup.evaluate("chrome.storage.local.set({engine:'mac',lang:'pt-BR'})")
+    popup.goto(popup_url(ctx))
+    popup.evaluate("chrome.storage.local.set({lang:'pt-BR'})")
     popup.reload()
     expect(popup.locator("#lang")).to_have_value("pt-BR")
     expect(popup.locator("#voice")).to_have_value("piper")
     expect(popup.locator("select")).to_have_count(2)
-    assert "luciana" not in popup.content().lower()
 
     def state():
         return popup.evaluate("chrome.runtime.sendMessage({target:'readx',command:{type:'state'}})")
@@ -79,8 +74,6 @@ with TemporaryDirectory() as temp, sync_playwright() as pw:
     click(0)
     popup.locator("#subtitles").click()
     expect(popup.locator("#caption")).to_contain_text("Agora você")
-    if os.getenv("READX_CAPTURE"):
-        popup.locator("main").screenshot(path=os.environ["READX_CAPTURE"])
     popup.locator('#speedChoices button[value="1.2"]').click()
     page.wait_for_timeout(120)
     assert state()["rate"]==1.2
@@ -88,7 +81,7 @@ with TemporaryDirectory() as temp, sync_playwright() as pw:
     assert click(1)["caption"]=="Não temos 25 dólares."
     expect(buttons.first).to_have_attribute("data-readx-listen","idle")
     click(2)
-    for _ in range(90):
+    for _ in range(1200):
         if state()["duration"]>37: break
         page.wait_for_timeout(100)
     print("long duration", state()["duration"])
@@ -101,7 +94,7 @@ with TemporaryDirectory() as temp, sync_playwright() as pw:
     assert click(1)["caption"]=="Não temos 25 dólares."
     page.wait_for_timeout(250)
     assert state()["id"]=="124"
-    assert "incompleto" in click(3,"error")["error"]
+    assert "Incomplete" in click(3,"error")["error"]
     assert click(4)["caption"]=="O texto já está em português."
     popup.locator("#lang").select_option("en")
     expect(buttons.nth(4)).to_have_attribute("data-readx-listen","idle")
@@ -118,7 +111,10 @@ with TemporaryDirectory() as temp, sync_playwright() as pw:
     buttons.first.hover()
     page.wait_for_timeout(1500)
     print("warm hover")
-    assert click(0)["caption"].startswith("Agora você")
+    popup.locator("#autoplay").evaluate("node=>node.click()")
+    assert click(0,"ready")["caption"].startswith("Agora você")
+    popup.locator("#listen").click()
+    expect(buttons.first).to_have_attribute("data-readx-listen","playing")
     popup.locator("#stop").click()
     expect(buttons.first).to_have_attribute("data-readx-listen","idle")
     print("requests",requests,"errors",errors)

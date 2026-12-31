@@ -1,6 +1,18 @@
 'use strict';
 const lifetime=chrome.runtime.connect({name:'lifetime'});
-let session,port;
+let session,worker,releaseTimer,serial=0;
+// A silent model load can outlast the browser's audio-only grace period.
+// Explicitly discard idle workers and buffered media after playback stops.
+function scheduleRelease(mode){
+  clearTimeout(releaseTimer);
+  if(['playing','loading','buffering'].includes(mode)) return;
+  releaseTimer=setTimeout(()=>{
+    stop();
+    clearTimeout(releaseTimer);
+    worker?.terminate();
+    worker=null;
+  },90000);
+}
 let subtitles=localStorage.getItem('readx.subtitles')==='true';
 const autoplay=()=>localStorage.getItem('readx.autoplay')!=='false';
 function status(rate){
@@ -12,6 +24,7 @@ function status(rate){
 }
 function show(s,mode,error){
   if(s!==session) return;
+  scheduleRelease(mode);
   s.mode=mode;
   s.error=error;
   const caption=subtitles?s.items[s.index]?.caption:'';
@@ -31,13 +44,14 @@ function stop(){
   session=null;
   silence(old);
   for(const item of old.items) URL.revokeObjectURL(item.url);
-  if(!old.done && port){port.disconnect();port=null}
+  if(!old.done && worker) worker.postMessage({id:++serial,cancel:true});
 }
 function fail(s){
   if(s!==session) return;
-  silence(s);
-  if(port){port.disconnect();port=null}
-  show(s,'error','Falha no leitor local. Confira a instalação do leitor.');
+  if(s) silence(s);
+  worker?.terminate();
+  worker=null;
+  if(s) show(s,'error','Offline speech failed. Check the packaged models and try again.');
 }
 function play(s){
   const audio=s.audio;
@@ -59,32 +73,24 @@ function select(s,index,offset=0,mode='playing'){
   else show(s,mode);
 }
 function connect(){
-  const local=chrome.runtime.connect({name:'speech'});
-  local.onDisconnect.addListener(()=>{
-    void chrome.runtime.lastError;
-    if(local!==port) return;
-    port=null;
-    if(session && !session.done) fail(session);
-  });
-  local.onMessage.addListener(message=>{
-    if(local!==port || !session) return;
+  const local=new Worker('inference.mjs',{type:'module'});
+  local.onerror=()=>{if(local===worker) fail(session)};
+  local.onmessage=({data})=>{
+    if(local!==worker || data.id!==serial) return;
+    if(data.error) return fail(session);
     const s=session;
-    if(message.error) return fail(s);
-    if(message.part) s.parts.push(atob(message.part));
-    if(message.play){
-      if(message.engine!==s.engine) return fail(s);
-      const bytes=Uint8Array.from(s.parts.join(''),x=>x.charCodeAt(0));
-      s.parts=[];
-      const url=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));
-      s.items.push({url,caption:message.caption,start:s.duration});
-      s.duration+=message.duration;
+    if(!s) return;
+    if(data.bytes){
+      const url=URL.createObjectURL(new Blob([data.bytes],{type:'audio/wav'}));
+      s.items.push({url,caption:data.caption,start:s.duration});
+      s.duration+=data.duration;
       if(!s.audio) select(s,s.index,0,s.index===0 && !autoplay()?'ready':'playing');
     }
-    if(message.done){
+    if(data.done){
       s.done=true;
       if(!s.audio) show(s,s.items.length?'done':'error');
     }
-  });
+  };
   return local;
 }
 function toggle(s){
@@ -132,9 +138,10 @@ chrome.runtime.onMessage.addListener((m,sender,reply)=>{
     const skip=c.type==='skip'?c.value:key;
     if(['backward','forward'].includes(skip)) seek(s,status().position+(skip==='forward'?15:-15));
   }
-  if(c.type==='warm' && !port){
-    port=connect();
-    port.postMessage({warm:true,lang,engine});
+  if(c.type==='warm' && !worker && !session){
+    scheduleRelease();
+    worker=connect();
+    worker.postMessage({id:++serial,warm:true,lang,engine});
   }
   if(c.type==='feed'){
     const id=c.value;
@@ -142,14 +149,14 @@ chrome.runtime.onMessage.addListener((m,sender,reply)=>{
         !['done','error'].includes(session.mode)) toggle(session);
     else {
       stop();
-      const s=session={id,tab,doc,lang,engine,speed,items:[],parts:[],index:0,duration:0};
-      if(c.truncated) show(s,'error','Post incompleto. Abra o post completo antes de ouvir.');
-      else if(!c.text || c.text.length>12000) show(s,'error','Texto indisponível ou maior que 12 mil caracteres.');
+      const s=session={id,tab,doc,lang,engine,speed,items:[],index:0,duration:0};
+      if(c.truncated) show(s,'error','Incomplete post. Open the full post to listen.');
+      else if(!c.text || c.text.length>12000) show(s,'error','No visible text or more than 12,000 characters.');
       else {
         show(s,'loading');
         try {
-          port ??= connect();
-          port.postMessage({text:c.text,alreadyPortuguese:c.alreadyPortuguese,lang,engine});
+          worker ??= connect();
+          worker.postMessage({id:++serial,text:c.text,alreadyPortuguese:c.alreadyPortuguese,lang,engine});
         }catch{fail(s)}
       }
     }

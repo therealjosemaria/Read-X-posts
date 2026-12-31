@@ -4,8 +4,7 @@
   const el=id=>document.getElementById(id);
   const button=el('listen'),stop=el('stop'),status=el('status'),bar=el('progress');
   const speeds=[...el('speedChoices').children];
-  const locale=globalThis.readxLocale;
-  const labels=locale?.labels || {ready:'Play',playing:'Pause',paused:'Resume',done:'Replay'};
+  const labels={ready:'Play',playing:'Pause',paused:'Resume',done:'Replay'};
   const clock=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
   let state={mode:'idle'},rate=1,dragging=false,serial=0,poll,popupPort;
   const help=el('help'), panel=el('shortcuts'), area=help.parentElement;
@@ -116,7 +115,7 @@
         'M6 4H10V20H6ZM14 4H18V20H14Z' : 'M7 4.5 19 12 7 19.5Z');
     }
     stop.hidden=!preparing && !playable && !(mode==='error' && state.id);
-    stop.textContent=preparing ? (locale?.cancel || 'Cancel') : mode==='error' ? (locale?.clear || 'Clear') : (locale?.stop || 'Stop');
+    stop.textContent=preparing ? 'Cancel' : mode==='error' ? 'Clear' : 'Stop';
     const buffer=el('buffer');
     bar.hidden=preparing;
     bar.disabled=!ready;
@@ -132,13 +131,13 @@
       showPosition(ready ? position : 0,ready ? duration : 0);
     }
     if (mode==='buffering') {
-      const wait=remaining==null ? (locale?.estimate || 'Estimating time…') :
+      const wait=remaining==null ? 'Estimating time…' :
         remaining>0 ? 'About '+clock(remaining)+' left' : 'Finishing audio…';
       const processor=state.backend==='webgpu' ? 'GPU + CPU' : state.backend==='wasm' ? 'CPU' : '';
       if (state.backend==='checking') message('Checking GPU…');
-      else message((processor ? 'Preparing on '+processor : (locale?.preparing || 'Preparing full post'))+' · '+wait);
-    } else if (mode==='loading') message((locale?.loading || 'Loading post…'));
-    else if (mode==='ready') message((locale?.ready || 'Audio ready · Press Play to listen'));
+      else message((processor ? 'Preparing on '+processor : 'Preparing full post')+' · '+wait);
+    } else if (mode==='loading') message('Loading post…');
+    else if (mode==='ready') message('Audio ready · Press Play to listen');
     else message(error || '',mode==='error');
   }
   function closePort() {
@@ -246,9 +245,9 @@
       home ||= Boolean(globalThis.readxStatusId?.(tab.url) || globalThis.readxHistory?.(tab.url));
       if (tab.url && !home) return;
       const result=await chrome.tabs.sendMessage(tab.id,{target:'readx-home'},{frameId:0});
-      if (key===serial && result==='no-speakers') message((locale?.empty || 'No supported posts found yet. Scroll to another post on X Home.'));
+      if (key===serial && result==='no-speakers') message(globalThis.readxVoices ? 'No supported posts found on this page.' : 'No supported posts found yet. Scroll to another post on X Home.');
     } catch {
-      if (key===serial && home) message((locale?.refresh || 'Refresh X Home to load the speaker buttons. If they’re still missing, check site access for x.com in Chrome.'));
+      if (key===serial && home) message(globalThis.readxVoices ? 'Refresh this X page to load speaker buttons.' : 'Refresh X Home to load the speaker buttons. If they’re still missing, check site access for x.com in Chrome.');
     }
   }
   async function start() {

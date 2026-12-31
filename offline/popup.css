@@ -9,5 +9,5 @@ main{min-height:265px}
 #shortcuts{width:292px}
 #status{font-size:13px}
 #status:empty{display:block!important}
-#status:empty::after{content:"Clique no alto-falante do post ou da resposta.";color:var(--muted)}
+#status:empty::after{content:"Click the speaker on a post or reply.";color:var(--muted)}
 main:has(#shortcuts:not([hidden])) #options{visibility:hidden}

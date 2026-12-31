@@ -3,10 +3,8 @@ import re
 import time
 from tempfile import TemporaryDirectory
 from playwright.sync_api import sync_playwright, expect
-from register import ROOT, extension
+from browser_test import browser, dist, popup_url
 
-brave = "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
-dist = ROOT / "dist/Leitor-local"
 direct = "https://x.com/alice/status/500?s=20&t=demo#reply"
 main = """<article data-testid="tweet" tabindex="-1">
   <div data-testid="User-Name"><a href="/alice">Alice</a></div>
@@ -36,7 +34,7 @@ child = reply(501,"We do not have 25 dollars.")
 thread = '<article>' + parent + main + child + '</article>' + modern
 with TemporaryDirectory() as temp, sync_playwright() as pw:
     ctx = pw.chromium.launch_persistent_context(
-        temp, executable_path=brave, headless=True, ignore_default_args=["--disable-extensions"],
+        temp, executable_path=browser, channel=None if browser else 'chromium', headless=True, ignore_default_args=["--disable-extensions"],
         chromium_sandbox=True, args=[f"--disable-extensions-except={dist}", f"--load-extension={dist}",
         "--mute-audio", "--disable-background-networking", "--host-resolver-rules=MAP * ~NOTFOUND"])
     requests,errors=[],[]
@@ -51,7 +49,7 @@ with TemporaryDirectory() as temp, sync_playwright() as pw:
             requests.append(route.request.url)
             route.abort()
 
-    ctx.set_default_timeout(10000)
+    ctx.set_default_timeout(60000)
     ctx.route(re.compile("^https?://"),intercept)
     page=ctx.new_page()
     page.goto(direct)
@@ -59,7 +57,7 @@ with TemporaryDirectory() as temp, sync_playwright() as pw:
     expect(buttons).to_have_count(4)
     expect(page.locator('[data-testid="quoteTweet"] [data-readx-listen]')).to_have_count(0)
     popup=ctx.new_page()
-    popup.goto("chrome-extension://"+extension+"/popup.html")
+    popup.goto(popup_url(ctx))
     expect(popup.locator("#voice")).to_have_value("piper")
 
     def state():
@@ -68,8 +66,10 @@ with TemporaryDirectory() as temp, sync_playwright() as pw:
     def listen(i,expected):
         start=time.monotonic()
         buttons.nth(i).click()
-        page.wait_for_function("i=>document.querySelectorAll('[data-readx-listen]')[i]?.dataset.readxListen==='playing'",arg=i)
+        page.wait_for_function("""i=>['playing','error'].includes(
+            document.querySelectorAll('[data-readx-listen]')[i]?.dataset.readxListen)""",arg=i)
         result=state()
+        assert result["mode"]=="playing",result
         print(page.url, i, result['id'],result['caption'],round(time.monotonic()-start,3),flush=True)
         assert result["caption"]==expected
         expect(page.locator('[data-readx-listen=playing]')).to_have_count(1)
@@ -120,6 +120,8 @@ with TemporaryDirectory() as temp, sync_playwright() as pw:
     visit("/i/history/",2)
     visit("/i/history/likes",2)
     assert listen(0,"Meu celular está quebrado.")=="499"
+    popup.locator("#stop").click()
+    expect(buttons.first).to_have_attribute("data-readx-listen","idle")
     page.go_back()
     expect(page).to_have_url("https://x.com/i/history/")
     expect(buttons).to_have_count(2)

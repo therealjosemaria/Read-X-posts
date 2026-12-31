@@ -199,8 +199,7 @@
   function draw({button,id,path}) {
     const state=id===selected ? mode : 'idle';
     if (button.dataset.readxListen===state) return;
-    const [original,icon]=states[state];
-    const label=globalThis.readxLabels?.[state] || original;
+    const [label,icon]=states[state];
     button.dataset.readxListen=state;
     button.title=label;
     button.setAttribute('aria-label',label);
